@@ -8,7 +8,13 @@ import { randRange } from '../util.js';
 import { MOOD } from './mood.js';
 
 // Money popping up over guests is always green (the owner asked for no red).
-const MONEY_GREEN = '#1fc94a';
+// The money sign (floatMoney()): one solid dark green, no outline (the
+// owner's ask). The shape is the $ of the Shrikhand font (SIL Open Font
+// License), drawn from its outline so it looks the same on every device.
+const MONEY_SIGN = {
+  color: '#128a35', height: 28, res: 3, lift: 12, box: [-17, -114, 713, 779],
+  path: 'M206 -67Q206 -56 209 -44L225 18Q187 34 146 66L110 36Q85 15 69 8Q53 0 33 0Q10 0 -4 11Q-17 22 -17 41Q-17 51 -13 62L36 211Q44 237 58 248Q72 259 94 259Q117 259 136 243Q154 227 184 185Q222 131 253 116L287 241Q279 246 228 278Q176 309 146 353Q117 397 117 449Q117 483 128 519Q149 588 214 630Q279 672 363 672L405 670L421 730Q429 757 444 768Q458 779 482 779Q502 779 512 768Q523 756 523 736Q523 722 519 710L501 646Q516 644 563 616L586 635Q610 654 626 661Q641 668 661 668Q685 668 699 658Q713 647 713 627Q713 619 710 610L668 472Q661 448 650 438Q640 428 619 428Q597 428 580 442Q564 455 529 497Q509 520 498 531Q486 542 474 549L442 432Q450 427 504 395Q558 363 590 318Q622 272 622 221Q622 190 612 159Q588 79 519 38Q450 -4 358 -4H322L305 -64Q297 -90 286 -102Q274 -114 256 -114Q233 -114 220 -102Q206 -89 206 -67ZM380 579Q347 581 325 566Q303 552 303 526Q303 509 314 494Q326 479 348 468ZM347 91Q380 89 402 104Q424 118 424 144Q424 161 412 176Q401 191 379 202Z',
+};
 
 export class StaffMixin {
   // Every distinct placed prop that takes staff (bars, DJ booths), in a
@@ -384,23 +390,41 @@ export class StaffMixin {
     });
   }
 
-  // Money made: a small green $ over the guest that pops up and fades away,
+  // Money made: a dark green $ over the guest that pops up and fades away,
   // with no number (the owner's ask, December 2026). Two of them while a
   // boost or a party multiplies tips (`tipped`: not the cover charge and such).
   floatMoney(x, y, tipped = true) {
     const mult = tipped ? (this.isBoosted() ? BOOST.tipMultiplier : 1) * this.partyEffect('tips', 1) : 1;
-    const sign = this.add.text(x, y, mult > 1.01 ? '$$' : '$', {
-      fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '22px', color: MONEY_GREEN,
-      stroke: '#ffffff', strokeThickness: 5,
-      shadow: { offsetX: 0, offsetY: 2, color: '#0a1830', blur: 0, fill: true, stroke: true },
-    }).setOrigin(0.5, 1).setScale(0.4);
+    const full = 1 / MONEY_SIGN.res;
+    y -= MONEY_SIGN.lift; // clear of their face
+    const sign = this.add.image(x, y, this.moneyTexture(mult > 1.01 ? 2 : 1)).setOrigin(0.5, 1).setScale(full * 0.4);
     this.patronLayer.add(sign);
-    this.tweens.add({ targets: sign, scale: 1, duration: 240, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: sign, scale: full, duration: 240, ease: 'Back.easeOut' });
     this.tweens.add({
-      targets: sign, y: y - 30, alpha: 0, delay: 500, duration: 900, ease: 'Quad.easeIn',
+      targets: sign, y: y - 30, alpha: 0, delay: 600, duration: 900, ease: 'Quad.easeIn',
       onComplete: () => sign.destroy(),
     });
     return sign;
+  }
+
+  // `n` money signs side by side, drawn once.
+  moneyTexture(n) {
+    const key = `money_${n}`;
+    if (this.textures.exists(key)) return key;
+    const [x0, y0, x1, y1] = MONEY_SIGN.box;
+    const k = (MONEY_SIGN.height * MONEY_SIGN.res) / (y1 - y0);
+    const step = (x1 - x0) * k * 0.86; // slanted, so they tuck together
+    const pad = 2;
+    const tex = this.textures.createCanvas(key, Math.ceil((x1 - x0) * k + step * (n - 1)) + pad * 2, Math.ceil(MONEY_SIGN.height * MONEY_SIGN.res) + pad * 2);
+    const g = tex.getContext();
+    g.fillStyle = MONEY_SIGN.color;
+    const shape = new Path2D(MONEY_SIGN.path);
+    for (let i = 0; i < n; i++) {
+      g.setTransform(k, 0, 0, -k, pad + i * step - x0 * k, pad + y1 * k);
+      g.fill(shape);
+    }
+    tex.refresh();
+    return key;
   }
 
   // --- DJ booths -------------------------------------------------------------

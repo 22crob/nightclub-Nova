@@ -33,8 +33,13 @@ export class BonusesMixin {
       this.partyStats.bonusCash = (this.partyStats.bonusCash || 0) + amount;
     }
     SFX.tip();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, false);
-    this.popReaction(patron, 'excited', 700);
+    const show = () => {
+      if (patron.gone || !patron.container.active || !patron.container.visible) return;
+      this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, false);
+      this.popReaction(patron, 'excited', 1200); // once the $ has gone
+    };
+    if (kind === 'tip') this.time.delayedCall(1300, show); // after their WOW!
+    else show();
     this.updateUI();
   }
 }

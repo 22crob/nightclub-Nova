@@ -886,7 +886,7 @@ const bonus = await page.evaluate(() => {
   const others = s.patrons;
   const signs = [];
   const float = s.floatMoney;
-  s.floatMoney = (...a) => { const t = float.apply(s, a); signs.push(t.text); return t; };
+  s.floatMoney = (...a) => { const t = float.apply(s, a); signs.push(t.texture.key); return t; };
   s.patrons = [happy];
   happy.mood = 20;
   s.nextBonusAt = s.time.now - 1;
@@ -908,7 +908,7 @@ const bonus = await page.evaluate(() => {
   out.signs = signs.join();
   return out;
 });
-check('now and then a happy guest leaves a big tip: $88 straight into the cash, with a $ over them', bonus.notUnhappy && bonus.paid === 88 && bonus.spent === 88 && bonus.notAgain && bonus.once && bonus.signs === '$', JSON.stringify(bonus));
+check('now and then a happy guest leaves a big tip: $88 straight into the cash, with a $ over them', bonus.notUnhappy && bonus.paid === 88 && bonus.spent === 88 && bonus.notAgain && bonus.once && bonus.signs === 'money_1', JSON.stringify(bonus));
 
 
 // Hovering and selecting: what's drawn under the cursor, pixel for pixel.
@@ -2769,9 +2769,9 @@ const moneyPop = await page.evaluate(() => {
   const cover = s.floatMoney(100, 100, false);
   s.boostUntil = until;
   const fades = s.tweens.getTweensOf(plain).some((t) => t.data.some((d) => d.key === 'alpha' && d.getEndValue !== undefined));
-  return { plain: plain.text, boosted: boosted.text, cover: cover.text, fades };
+  return { plain: plain.texture.key, boosted: boosted.texture.key, cover: cover.texture.key, fades };
 });
-check('money made shows as a fading $ over the guest, $$ while tips are boosted (not on the cover charge)', moneyPop.plain === '$' && moneyPop.boosted === '$$' && moneyPop.cover === '$' && moneyPop.fades, JSON.stringify(moneyPop));
+check('money made shows as a fading $ over the guest, $$ while tips are boosted (not on the cover charge)', moneyPop.plain === 'money_1' && moneyPop.boosted === 'money_2' && moneyPop.cover === 'money_1' && moneyPop.fades, JSON.stringify(moneyPop));
 
 // Holding something to place always shows it where the pointer is, with the
 // tiles it takes: green where it fits, red (and the picture tinted red)
