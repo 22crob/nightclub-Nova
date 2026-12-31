@@ -5,7 +5,7 @@
 // to be giant gold coins to click; the owner wanted just a dollar sign that
 // appears and fades away (December 2026).
 // Mixed into ClubScene (see ClubScene.js); `this` is the scene.
-import { BONUS, PATRON_POPUP_Y } from '../config.js';
+import { BONUS } from '../config.js';
 import { SFX } from '../sfx.js';
 import { randRange } from '../util.js';
 
@@ -35,7 +35,7 @@ export class BonusesMixin {
     SFX.tip();
     const show = () => {
       if (patron.gone || !patron.container.active || !patron.container.visible) return;
-      this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, false);
+      this.floatMoney(patron, false);
       this.popReaction(patron, 'excited', 1200); // once the $ has gone
     };
     if (kind === 'tip') this.time.delayedCall(1300, show); // after their WOW!

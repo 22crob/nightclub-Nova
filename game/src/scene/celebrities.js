@@ -13,7 +13,7 @@
 // `celebs`: { key: { visits, liking } }).
 // Mixed into ClubScene (see ClubScene.js); `this` is the scene.
 import { PATRON_META, PATRON_SHEETS } from '../assets.js';
-import { CELEB, CELEBRITIES, PATRON_POPUP_Y, GUEST_TYPES } from '../config.js';
+import { CELEB, CELEBRITIES, GUEST_TYPES } from '../config.js';
 import { SFX } from '../sfx.js';
 import { randRange } from '../util.js';
 
@@ -151,7 +151,7 @@ export class CelebritiesMixin {
         this.noteIncome('tips', amount);
         p.spent = (p.spent || 0) + amount;
         SFX.tip();
-        this.floatMoney(p.container.x, p.container.y - PATRON_POPUP_Y, false);
+        this.floatMoney(p, false);
         this.updateUI();
       });
     }

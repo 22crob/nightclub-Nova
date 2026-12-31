@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { CUTOUT_PATRONS, PATRON_SHEETS, patronMetaOf } from '../assets.js';
 import { FLOOR_DECAL_PROPS, PROP_TYPES } from '../catalog.js';
-import { BOOST, CHARACTER_DISPLAY_HEIGHT, EVERYONE_LOOK, GUEST_CUTOUTS, HAIR_STYLES, PATRON_HAIR_COLORS, PATRON_MOVE_INTERVAL, PATRON_OUTFIT_COLORS, PATRON_POPUP_Y, PATRON_SKIN_TONES, PATRON_SPAWN_INTERVAL, MONEY, PATRON_TIP_INTERVAL, PATRON_Y_OFFSET, PROP_SCALE, VISIT, XP } from '../config.js';
+import { BOOST, CHARACTER_DISPLAY_HEIGHT, EVERYONE_LOOK, GUEST_CUTOUTS, HAIR_STYLES, PATRON_HAIR_COLORS, PATRON_MOVE_INTERVAL, PATRON_OUTFIT_COLORS, PATRON_SKIN_TONES, PATRON_SPAWN_INTERVAL, MONEY, PATRON_TIP_INTERVAL, PATRON_Y_OFFSET, PROP_SCALE, VISIT, XP } from '../config.js';
 import { SFX } from '../sfx.js';
 import { MOOD } from './mood.js';
 import { randRange } from '../util.js';
@@ -691,7 +691,7 @@ export class PatronsMixin {
     this.fans += 0.3;
     SFX.tip();
     this.updateUI();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y);
+    this.floatMoney(patron);
   }
 
   // The cover charge, once, as a guest comes in.
@@ -701,7 +701,7 @@ export class PatronsMixin {
     this.noteIncome('cover', amount);
     patron.spent = (patron.spent || 0) + amount;
     this.updateUI();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, false);
+    this.floatMoney(patron, false);
   }
 
   // Sends a patron walking back to the door tile, on foot, tile by tile,

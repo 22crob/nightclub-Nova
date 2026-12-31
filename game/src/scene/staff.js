@@ -12,7 +12,7 @@ import { MOOD } from './mood.js';
 // owner's ask). The shape is the $ of the Fugaz One font (SIL Open Font
 // License), drawn from its outline so it looks the same on every device.
 const MONEY_SIGN = {
-  color: '#128a35', height: 24, res: 3, lift: 12, box: [16, -144, 632, 845],
+  color: '#128a35', height: 18, res: 4, from: 60, rise: 24, ms: 1200, box: [16, -144, 632, 845],
   path: 'M201 204Q201 136 300 136Q400 136 400 198Q400 231 366 252Q332 273 284 287Q235 301 186 320Q137 338 103 378Q69 417 69 476Q69 581 132 646Q196 710 329 724L350 845H500L478 720Q554 706 593 664Q632 621 632 558Q632 529 624 503Q616 477 608 466L600 454H423Q445 477 445 512Q445 577 360 577Q311 577 282 560Q254 543 254 509Q254 475 288 455Q322 435 370 424Q419 412 468 395Q517 378 551 338Q585 299 585 236Q585 130 528 68Q472 7 350 -9L326 -144H176L199 -11Q89 0 46 56Q16 94 16 157Q16 185 22 219L25 235H205L203 223Q201 213 201 204Z',
 };
 
@@ -334,7 +334,7 @@ export class StaffMixin {
     this.startDrinking(patron, rec); // they drink it for a while (see activities.js)
     this.popReaction(patron, 'happy', randRange(600, 1300)); // after the price pops up
     SFX.tip();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y);
+    this.floatMoney(patron);
     this.updateUI();
     return price;
   }
@@ -393,15 +393,21 @@ export class StaffMixin {
   // Money made: a dark green $ over the guest that pops up and fades away,
   // with no number (the owner's ask, December 2026). Two of them while a
   // boost or a party multiplies tips (`tipped`: not the cover charge and such).
-  floatMoney(x, y, tipped = true) {
+  // It rises and fades in one sweep, staying over the guest as they walk.
+  floatMoney(patron, tipped = true) {
     const mult = tipped ? (this.isBoosted() ? BOOST.tipMultiplier : 1) * this.partyEffect('tips', 1) : 1;
-    const full = 1 / MONEY_SIGN.res;
-    y -= MONEY_SIGN.lift; // clear of their face
-    const sign = this.add.image(x, y, this.moneyTexture(mult > 1.01 ? 2 : 1)).setOrigin(0.5, 1).setScale(full * 0.4);
+    const c = patron.container;
+    const sign = this.add.image(c.x, c.y - MONEY_SIGN.from, this.moneyTexture(mult > 1.01 ? 2 : 1)).setOrigin(0.5, 1).setScale(1 / MONEY_SIGN.res);
     this.patronLayer.add(sign);
-    this.tweens.add({ targets: sign, scale: full, duration: 240, ease: 'Back.easeOut' });
-    this.tweens.add({
-      targets: sign, y: y - 30, alpha: 0, delay: 600, duration: 900, ease: 'Quad.easeIn',
+    let [x, y] = [c.x, c.y];
+    this.tweens.addCounter({
+      from: 0, to: 1, duration: MONEY_SIGN.ms, ease: 'Linear',
+      onUpdate: (t) => {
+        if (!sign.active) return;
+        const k = t.getValue();
+        if (c.active) [x, y] = [c.x, c.y];
+        sign.setPosition(x, y - MONEY_SIGN.from - MONEY_SIGN.rise * Math.sin((k * Math.PI) / 2)).setAlpha(1 - k * k);
+      },
       onComplete: () => sign.destroy(),
     });
     return sign;

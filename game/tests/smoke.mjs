@@ -2762,16 +2762,23 @@ check('clicking the stock meter restocks the bars, the liquid rising back to the
 // two of them while a boost multiplies tips.
 const moneyPop = await page.evaluate(() => {
   const s = window.__clubNova.scene.getScene('club');
-  const plain = s.floatMoney(100, 100);
+  const who = { container: s.add.container(100, 300) };
+  const plain = s.floatMoney(who);
   const until = s.boostUntil;
   s.boostUntil = s.time.now + 30000;
-  const boosted = s.floatMoney(100, 100);
-  const cover = s.floatMoney(100, 100, false);
+  const boosted = s.floatMoney(who);
+  const cover = s.floatMoney(who, false);
   s.boostUntil = until;
-  const fades = s.tweens.getTweensOf(plain).some((t) => t.data.some((d) => d.key === 'alpha' && d.getEndValue !== undefined));
-  return { plain: plain.texture.key, boosted: boosted.texture.key, cover: cover.texture.key, fades };
+  // One sweep up and away, staying over the guest as they walk.
+  const sweep = s.tweens.tweens.filter((t) => t.data?.[0]?.duration === 1200).slice(-3)[0];
+  const y0 = plain.y;
+  who.container.x = 160;
+  sweep.seek(600, 16.6, true);
+  const fades = plain.x === 160 && plain.y < y0 - 12 && plain.alpha < 0.95 && plain.alpha > 0.4;
+  who.container.destroy();
+  return { plain: plain.texture.key, boosted: boosted.texture.key, cover: cover.texture.key, fades, at: [plain.x, plain.y - y0, plain.alpha] };
 });
-check('money made shows as a fading $ over the guest, $$ while tips are boosted (not on the cover charge)', moneyPop.plain === 'money_1' && moneyPop.boosted === 'money_2' && moneyPop.cover === 'money_1' && moneyPop.fades, JSON.stringify(moneyPop));
+check('money made shows as a $ that rises and fades over the guest, staying with them, $$ while tips are boosted (not on the cover charge)', moneyPop.plain === 'money_1' && moneyPop.boosted === 'money_2' && moneyPop.cover === 'money_1' && moneyPop.fades, JSON.stringify(moneyPop));
 
 // Holding something to place always shows it where the pointer is, with the
 // tiles it takes: green where it fits, red (and the picture tinted red)
