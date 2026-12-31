@@ -82,6 +82,7 @@ const hz = (semi) => 55 * 2 ** (semi / 12);
 export const Music = {
   playing: false,
   boosted: false,
+  cut: false, // the power is out (scene/moments.js)
   nodes: null,
   timer: null,
   nextTime: 0,
@@ -178,12 +179,17 @@ export const Music = {
     this.applyLevels();
   },
 
+  setCut(on) {
+    this.cut = on;
+    this.applyLevels();
+  },
+
   // Volume and bass, following the mute button and the boost.
   applyLevels() {
     if (!this.nodes) return;
     const t = SFX.ctx.currentTime;
     const song = !!this.track.url;
-    const volume = SFX.muted ? 0 : this.boosted ? (song ? SONG_BOOST_VOLUME : BOOST_VOLUME) : (song ? SONG_VOLUME : VOLUME);
+    const volume = SFX.muted || this.cut ? 0 : this.boosted ? (song ? SONG_BOOST_VOLUME : BOOST_VOLUME) : (song ? SONG_VOLUME : VOLUME);
     this.nodes.master.gain.setTargetAtTime(volume, t, 0.05);
     this.nodes.shelf.gain.setTargetAtTime(this.boosted ? BOOST_BASS_DB : 0, t, 0.3);
   },

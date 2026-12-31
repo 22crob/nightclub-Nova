@@ -70,6 +70,8 @@ const waitForScene = async () => {
     s.showTutorialStep();
     // So would the one-time tips (checked on their own below).
     s.tickHints = () => {};
+    // Club moments would pop up over the checks (checked on their own below).
+    s.maybeStartMoment = () => {};
     // Guests are the fully drawn look, so every check can make them dance
     // and sit (a look missing a move is checked on its own below).
     s.guestLooks = ['suit01'];
@@ -3616,6 +3618,75 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
     && !cancelled.bar && !cancelled.held, JSON.stringify(placing));
   await phone.close();
 }
+
+// --- Club moments: every one, every choice, lucky and unlucky, and left alone. ---
+const momentRun = await page.evaluate(() => {
+  const s = window.__clubNova.scene.getScene('club');
+  const list = window.__clubNova.MOMENT_LIST;
+  s.closeDock?.(); s.selectedProp = null; s.movingBooth = null;
+  document.querySelectorAll('.overlay.open').forEach((e) => e.classList.remove('open'));
+  const box = document.getElementById('momentBox');
+  const bad = [];
+  let runs = 0;
+  if (s.moment) { s.moment.done = true; s.closeMoment(); }
+  for (let i = 0; i < 200 && s.momentGuests().length < 4; i++) {
+    const p = s.patrons[s.patrons.length - 1];
+    s.crewUntil = s.time.now + 1e6;
+    s.trySpawnPatron();
+    const q = s.patrons[s.patrons.length - 1];
+    if (q && q !== p) { q.entering = false; q.troublemaker = false; q.gx = 5 + (i % 3); q.gy = 5; }
+  }
+  s.crewUntil = 0;
+  for (const key of Object.keys(list)) {
+    for (const i of [-1, 0, 1]) for (const luck of [0, 0.99]) {
+      s.cash = 1e6; s.drinkStock = 1;
+      if (list[key].when && !list[key].when(s)) { bad.push(`${key} can't happen`); continue; }
+      s.startMoment(key);
+      const asked = box.classList.contains('open') && document.querySelectorAll('.momentChoice').length === 2;
+      const before = s.cash;
+      const took = i < 0 ? (s.tickMoments(1e6), true) : s.chooseMoment(i, luck);
+      const told = s.moment && s.moment.done && document.getElementById('momentTitle').textContent && document.getElementById('momentText').textContent;
+      if (!asked || !took || !told || !Number.isFinite(s.cash) || !Number.isFinite(s.fans) || /undefined|NaN/.test(box.textContent)) bad.push(`${key}/${i}/${luck}: ${box.textContent}`);
+      if (Math.abs(s.cash - before) > s.momentCash(2)) bad.push(`${key}/${i} moved ${s.cash - before}`);
+      s.closeMoment();
+      if (box.classList.contains('open') || s.momentMark) bad.push(`${key} left something behind`);
+      s.endBlackout();
+      s.crewLeft = 0; s.crewUntil = 0;
+      runs++;
+    }
+  }
+  return { runs, bad };
+});
+check('every club moment works out for every choice, lucky, unlucky and left alone', momentRun.runs === 36 && momentRun.bad.length === 0, JSON.stringify(momentRun));
+const momentRules = await page.evaluate(() => {
+  const s = window.__clubNova.scene.getScene('club');
+  const out = {};
+  s.cash = 0;
+  s.startMoment('blackout');
+  out.dark = !!s.blackout;
+  s.tickMoments(0);
+  out.tooDear = document.querySelectorAll('.momentChoice')[0].disabled && !s.chooseMoment(0) && !s.moment.done;
+  const left = s.moment.left;
+  document.getElementById('restartConfirm').classList.add('open');
+  s.tickMoments(5000);
+  out.waits = s.moment.left === left && getComputedStyle(document.getElementById('momentBox')).display === 'none';
+  document.getElementById('restartConfirm').classList.remove('open');
+  s.tickMoments(0);
+  s.chooseMoment(1, 0);
+  out.candles = !!s.blackout && s.blackout.glows.length > 5;
+  s.closeMoment(); s.endBlackout();
+  s.drinkStock = 1; s.cash = 10; s.startMoment('delivery'); s.chooseMoment(0, 0.99);
+  out.fineCapped = s.cash === 0;
+  s.closeMoment();
+  const cap = s.patronCapacity();
+  s.letCrewIn(); out.crew = s.patronCapacity() > cap; s.crewLeft = 0; s.crewUntil = 0;
+  out.saved = s.serializeState().moments.blackout >= 1;
+  out.scales = s.momentCash(1);
+  s.cash = 1000;
+  return out;
+});
+check('club moments: too dear greys out, the clock waits behind dialogs, candles, fines never go below zero, the crew fits, and they are saved',
+  momentRules.dark && momentRules.tooDear && momentRules.waits && momentRules.candles && momentRules.fineCapped && momentRules.crew && momentRules.saved, JSON.stringify(momentRules));
 
 check('no errors in the page', errors.length === 0, errors.join(' | '));
 

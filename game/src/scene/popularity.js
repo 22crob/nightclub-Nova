@@ -29,7 +29,7 @@ export class PopularityMixin {
     const level = this.currentLevel || 1;
     const byFame = CAPACITY.base + CAPACITY.perLevel * (level - 1) + Math.floor(CAPACITY.perRootPopularity * Math.sqrt(this.popularity || 0));
     const byRoom = Math.max(CAPACITY.base, Math.floor((this.gridW * this.gridH) / CAPACITY.tilesPerGuest));
-    const normal = Math.min(byFame, byRoom, CAPACITY.max);
+    const normal = Math.min(byFame, byRoom, CAPACITY.max) + this.crewRoom(); // a birthday crew let in on top (moments.js)
     // A party squeezes a few more in, up to the hard limit.
     return this.currentParty && this.currentParty() ? Math.min(CAPACITY.partyMax, normal + CAPACITY.partyBonus) : normal;
   }

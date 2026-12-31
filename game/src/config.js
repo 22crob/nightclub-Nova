@@ -512,6 +512,20 @@ export const ADMIRE = { weight: 1.2, lookMs: 3000, tipPerDollar: 0.08, tipMin: 5
 // live ones in goalProgress()): drinks, bought, decorBought, bonuses,
 // boosts, rushes, dancersAtOnce, parties, expansions, happyGuests, level,
 // fullClub, hired, celebs, capacity, rating, admired.
+// Club moments (src/scene/moments.js): from `fromLevel`, the first one
+// firstMs after opening the game, then one every everyMs. You get chooseMs to
+// decide, and the result shows for resultMs. A minute of takings is
+// cashBase x level ^ cashPower (at least minCash), fitted to the party prices;
+// XP is xpBase + xpPerLevel a level, times the outcome's `xp`.
+export const MOMENTS = {
+  fromLevel: 3, firstMs: [150000, 240000], everyMs: [300000, 480000], testHurry: 0.1, tickMs: 500, chooseMs: 30000, resultMs: 9000,
+  cashBase: 5, cashPower: 1.6, minCash: 40, xpBase: 12, xpPerLevel: 2,
+  pairWithin: 3, crowdVibe: 60,
+  darkness: 0.8, candleDarkness: 0.55, candles: 26, candleMs: 40000,
+  spirit: { fired: { ms: 120000, fun: 1.6 }, sulking: { ms: 60000, fun: 0.55 } },
+  crewSize: 5, crewRoomMs: 240000, crewMood: 85,
+};
+
 export const GOALS = [
   { id: 'drinks5', text: 'Serve 5 drinks', stat: 'drinks', target: 5, cash: 40, xp: 10 },
   { id: 'decor1', text: 'Buy a decoration', stat: 'decorBought', target: 1, cash: 30, xp: 5 },
