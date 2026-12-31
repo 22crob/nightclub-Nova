@@ -49,7 +49,7 @@ export class MoodMixin {
 
     // Fun.
     let fun = patron.fun - MOOD.boredomPerSec * dt;
-    if (dancing) fun += MOOD.danceFunPerSec * this.djQuality() * this.djSpiritFactor() * dt; // a better booth entertains more (upgrades.js)
+    if (dancing) fun += MOOD.danceFunPerSec * this.djQuality() * dt; // a better booth entertains more (upgrades.js)
     else if (patron.sitting) fun += MOOD.seatedFunPerSec * this.comfortFactor(patron) * dt;
     else if (patron.chatWith && !patron.moving) fun += MOOD.livelyFunPerSec * dt; // a good chat is fun too
     else if (!patron.moving && patron.activity && ['drink', 'admire'].includes(patron.activity.kind) && !patron.queue) fun += MOOD.livelyFunPerSec * dt; // so is a drink, or a nice piece to look at (October 2026 check: quiet guests got bored and left)

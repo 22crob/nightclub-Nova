@@ -148,7 +148,9 @@ export class GuestsMixin {
       if (p.gone) { this.closeInfoCard(); return; }
       this.setPortrait(document.getElementById('infoPortrait'), p.container.patronCharacter, p.container.patronTex);
       set('infoName', p.name || 'Guest');
-      set('infoRole', p.leaving ? 'Heading home' : (p.celeb ? `⭐ Celebrity · ${'★'.repeat(p.celeb.fame)} · likes your club ${this.celebRecord(p.celeb.key).liking}%` : (p.type ? p.type.label : 'Guest')));
+      set('infoRole', p.leaving ? 'Heading home' : (p.celeb ? `⭐ Celebrity · ${'★'.repeat(p.celeb.fame)} · likes your club ${this.celebRecord(p.celeb.key).liking}%` : (p.regular ? `💛 Regular · night ${this.regularOf(p)?.visits || 1} here` : (p.type ? p.type.label : 'Guest'))));
+      set('infoStory', this.regularNote(p));
+      show('infoStory', !!p.regular);
       set('infoQuote', `"${this.guestQuote(p)}"`);
       set('infoMoodIcon', this.vibeEmoji(p.mood));
       set('infoMood', `${Math.round(p.mood)}%`);
@@ -167,6 +169,7 @@ export class GuestsMixin {
       this.refreshActionTip();
       return;
     }
+    show('infoStory', false);
     const rec = card.target;
     if (!rec.staff || !this.placed[`${rec.anchor[0]},${rec.anchor[1]}`]) { this.closeInfoCard(); return; }
     if (!rec.staff.name) rec.staff.name = this.staffNameFor(`bar:${rec.anchor}`);
@@ -217,6 +220,7 @@ export class GuestsMixin {
   seatBlocker(patron) {
     if (patron.leaving) return 'they\'re heading home';
     if (patron.arguing) return 'they\'re in an argument';
+    if (patron.inScene) return 'they\'re in the middle of something';
     if (patron.sitting || patron.seat) return 'already seated';
     const booths = Object.values(this.placed).some((rec) => VIP_BOOTHS.has(rec.type));
     if (!booths) return 'you have no VIP booth yet';
@@ -245,6 +249,7 @@ export class GuestsMixin {
   danceBlocker(patron) {
     if (patron.leaving) return 'they\'re heading home';
     if (patron.arguing) return 'they\'re in an argument';
+    if (patron.inScene) return 'they\'re in the middle of something';
     if (!this.musicPlaying()) return 'the music is off';
     const anyFloor = Object.values(this.placed).some((rec) => this.isDanceFloorTile(rec.anchor[0], rec.anchor[1]));
     if (!anyFloor) return 'you have no dance floor yet';
@@ -275,6 +280,7 @@ export class GuestsMixin {
   drinkBlocker(patron) {
     if (patron.leaving) return 'they\'re heading home';
     if (patron.arguing) return 'they\'re in an argument';
+    if (patron.inScene) return 'they\'re in the middle of something';
     if (patron.onTheHouse) return 'they already had one on the house';
     const bar = this.staffableRecords().find((rec) => rec.staff && rec.staff.kind === 'bartender');
     if (!bar) return 'you need a bar with a bartender';
@@ -376,6 +382,7 @@ export class GuestsMixin {
       if (!p.container || !p.container.active || fight.includes(p)) continue;
       if (p.container.visible === hide) p.container.setVisible(!hide);
     }
+    for (const o of this.lifeScene?.objects || []) if (o.active && o.type !== 'Sprite' && o.visible === hide && !o.blownOut) o.setVisible(!hide); // a cake, the phones (clubLife.js)
     for (const b of this.bonuses || []) if (b.holder && b.holder.visible === hide) b.holder.setVisible(!hide);
     this.guestsHidden = hide;
   }

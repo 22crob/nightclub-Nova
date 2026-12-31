@@ -82,7 +82,7 @@ const hz = (semi) => 55 * 2 ** (semi / 12);
 export const Music = {
   playing: false,
   boosted: false,
-  cut: false, // the power is out (scene/moments.js)
+  cut: false, // the power is out (scene/clubLife.js)
   nodes: null,
   timer: null,
   nextTime: 0,

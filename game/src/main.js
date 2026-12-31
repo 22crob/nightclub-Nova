@@ -1,5 +1,4 @@
 // Club Nova — isometric nightclub tycoon (Phaser 3).
-import { MOMENT_LIST } from './scene/moments.js';
 import Phaser from 'phaser';
 import './style.css';
 import { ClubScene } from './scene/ClubScene.js';
@@ -35,4 +34,3 @@ const game = new Phaser.Game(config);
 // Exposed for the automated smoke test (tests/smoke.mjs) and for poking at
 // the game from the browser console.
 window.__clubNova = game;
-game.MOMENT_LIST = MOMENT_LIST; // for the tests

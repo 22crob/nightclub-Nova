@@ -51,6 +51,8 @@ export class DrinksMixin {
   pickDrink(patron) {
     const menu = this.drinkMenu();
     if (patron && patron.celeb) return menu.reduce((a, b) => (b.price > a.price ? b : a));
+    const usual = this.regularOf(patron)?.drink; // a regular mostly has their usual
+    if (usual && Math.random() < 0.7 && menu.some((d) => d.key === usual)) return menu.find((d) => d.key === usual);
     if (patron && patron.type && patron.type.pricey && menu.length > 1) {
       const top = [...menu].sort((a, b) => b.price - a.price).slice(0, Math.ceil(menu.length / 2));
       return top[Math.floor(Math.random() * top.length)];

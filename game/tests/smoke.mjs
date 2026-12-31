@@ -70,8 +70,10 @@ const waitForScene = async () => {
     s.showTutorialStep();
     // So would the one-time tips (checked on their own below).
     s.tickHints = () => {};
-    // Club moments would pop up over the checks (checked on their own below).
-    s.maybeStartMoment = () => {};
+    // Nor should a proposal or a conga line start by itself (checked on their own below).
+    s.maybeStartLife = () => {};
+    s.regularDropIn = () => null;
+    s.regularLeaves = () => {};
     // Guests are the fully drawn look, so every check can make them dance
     // and sit (a look missing a move is checked on its own below).
     s.guestLooks = ['suit01'];
@@ -3619,74 +3621,146 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
   await phone.close();
 }
 
-// --- Club moments: every one, every choice, lucky and unlucky, and left alone. ---
-const momentRun = await page.evaluate(() => {
-  const s = window.__clubNova.scene.getScene('club');
-  const list = window.__clubNova.MOMENT_LIST;
-  s.closeDock?.(); s.selectedProp = null; s.movingBooth = null;
-  document.querySelectorAll('.overlay.open').forEach((e) => e.classList.remove('open'));
-  const box = document.getElementById('momentBox');
-  const bad = [];
-  let runs = 0;
-  if (s.moment) { s.moment.done = true; s.closeMoment(); }
-  for (let i = 0; i < 200 && s.momentGuests().length < 4; i++) {
-    const p = s.patrons[s.patrons.length - 1];
-    s.crewUntil = s.time.now + 1e6;
-    s.trySpawnPatron();
-    const q = s.patrons[s.patrons.length - 1];
-    if (q && q !== p) { q.entering = false; q.troublemaker = false; q.gx = 5 + (i % 3); q.gy = 5; }
-  }
-  s.crewUntil = 0;
-  for (const key of Object.keys(list)) {
-    for (const i of [-1, 0, 1]) for (const luck of [0, 0.99]) {
-      s.cash = 1e6; s.drinkStock = 1;
-      if (list[key].when && !list[key].when(s)) { bad.push(`${key} can't happen`); continue; }
-      s.startMoment(key);
-      const asked = box.classList.contains('open') && document.querySelectorAll('.momentChoice').length === 2;
-      const before = s.cash;
-      const took = i < 0 ? (s.tickMoments(1e6), true) : s.chooseMoment(i, luck);
-      const told = s.moment && s.moment.done && document.getElementById('momentTitle').textContent && document.getElementById('momentText').textContent;
-      if (!asked || !took || !told || !Number.isFinite(s.cash) || !Number.isFinite(s.fans) || /undefined|NaN/.test(box.textContent)) bad.push(`${key}/${i}/${luck}: ${box.textContent}`);
-      if (Math.abs(s.cash - before) > s.momentCash(2)) bad.push(`${key}/${i} moved ${s.cash - before}`);
-      s.closeMoment();
-      if (box.classList.contains('open') || s.momentMark) bad.push(`${key} left something behind`);
-      s.endBlackout();
-      s.crewLeft = 0; s.crewUntil = 0;
-      runs++;
+// Club life (clubLife.js) and the regulars (regulars.js), on a page of its
+// own with the clock stepped by hand: every scene plays through to its end
+// and gives everyone back, and the club remembers the people in it.
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const lp = await ctx.newPage();
+  lp.on('pageerror', (e) => errors.push(`club life: ${e.message}`));
+  const ready = () => lp.waitForFunction(() => { const s = window.__clubNova && window.__clubNova.scene.getScene('club'); return s && s.world && s.sys.settings.status >= 5; });
+  await lp.goto(gameUrl);
+  await ready();
+  const life = await lp.evaluate(() => {
+    const s = window.__clubNova.scene.getScene('club');
+    s.setClubName('Life');
+    document.querySelectorAll('.overlay.open').forEach((e) => e.classList.remove('open'));
+    s.showDaily = () => false; s.showLevelUp = () => {}; s.tickHints = () => {}; s.completeGoal = (g) => { s.goalsDone.push(g.id); };
+    s.tutorial = { step: 99, done: true }; s.showTutorialStep();
+    s.maybeStartArgument = () => {}; s.maybeArgue = () => false;
+    const auto = s.maybeStartLife.bind(s);
+    s.maybeStartLife = () => {};
+    window.__clubNova.loop.stop();
+    let T = s.time.now;
+    const t0 = T, real = Date.now();
+    Date.now = () => real + (T - t0); // tweens go by it
+    const step = (ms) => { for (const e = T + ms; T < e;) { T += 50; s.sys.step(T, 50); } };
+    s.popularity = 400; s.gridW = s.gridH = 12; s.buildTiles(); s.buildWalls();
+    s.fans = 4000; s.updateUI();
+    const fill = () => {
+      for (let i = 0; i < 300 && s.patrons.filter((p) => !p.leaving && !p.gone).length < 14; i++) {
+        const n = s.patrons.length;
+        s.trySpawnPatron();
+        const q = s.patrons[n];
+        if (!q) { step(400); continue; }
+        q.entering = false; q.mood = 80; q.thirstyAt = T + 1e6; q.despawnAt = T + 1e6; q.troublemaker = false; q.type = { key: 'regular', label: 'Easygoing', tip: 1, weights: { dance: 3, drink: 0, sit: 0, chat: 1, wander: 3 } };
+        for (let k = 0; k < 200; k++) {
+          const x = 1 + Math.floor(Math.random() * 10), y = 1 + Math.floor(Math.random() * 10);
+          if (s.isBlockingProp(x, y) || s.patronTileOccupied(x, y) || !s.doorReach().has(`${x},${y}`)) continue;
+          q.gx = x; q.gy = y; const o = s.gridToScreen(x, y); q.container.setPosition(o.sx, o.sy); q.targetGx = undefined; break;
+        }
+      }
+      step(3000);
+    };
+    const out = { scenes: {}, free: true, firstNames: true };
+    const free = () => !s.patrons.some((p) => p.container.active && !p.gone && (p.inScene || p.sceneGoal || p.container.patronSprite.y || p.container.patronSprite.angle || p.container.patronSprite.isCropped)) && !s.blackout && !s.sceneTiles();
+    const play = (name, key, during) => {
+      let started = false;
+      for (let i = 0; i < 40 && !started; i++) { fill(); started = s.startLife(key); }
+      let secs = 0;
+      let furthest = 0;
+      while (s.lifeScene && secs < 90) {
+        const names = s.lifeScene.cast.map((p) => p.name.split(' ')[0]);
+        if (key !== 'blackout' && new Set(names).size !== names.length) out.firstNames = false;
+        furthest = Math.max(furthest, names.length);
+        if (secs === 4 && during) during();
+        step(1000); secs += 1;
+      }
+      out.scenes[name] = { started, secs, cast: furthest };
+      if (!free()) { out.free = false; out.why = [...(out.why || []), [name, !!s.blackout, !!s.sceneTiles(), s.patrons.filter((p) => p.container.active && !p.gone).map((p) => [!!p.inScene, !!p.sceneGoal, p.container.patronSprite.y, p.container.patronSprite.angle, p.container.patronSprite.isCropped, p.leaving]).filter((v) => v.slice(0, 5).some(Boolean))]]; }
+      step(3000);
+    };
+    // In its own turn, when nothing's in the way; not while a dialog is open.
+    fill();
+    const box = document.getElementById('peopleBox');
+    box.classList.add('open'); auto(); out.waits = !s.lifeScene;
+    box.classList.remove('open'); auto(); out.starts = !!s.lifeScene; s.endScene();
+    for (const key of ['spark', 'circle', 'birthday', 'blackout', 'conga']) play(key, key);
+    // A couple who've had their nights together: engaged on a yes, apart on a no.
+    const yes = s.saidYes.bind(s), no = s.saidNo.bind(s);
+    s.regulars = []; s.patrons.forEach((p) => { p.regular = undefined; });
+    let stage = null;
+    const proposal = s.playProposal.bind(s);
+    s.playProposal = (sc, that) => { stage = that.stage; proposal(sc, that); };
+    const couple = () => {
+      fill();
+      const [a, b] = s.lifeCrowd();
+      const ra = s.makeRegular(a), rb = s.makeRegular(b);
+      s.makeCouple(ra, rb); ra.together = rb.together = 5;
+      return [ra, rb];
+    };
+    let [ra, rb] = couple();
+    s.saidNo = (sc, a, b, ring) => yes(sc, a, b, ring); s.saidYes = yes;
+    play('proposal yes', 'proposal', () => { s.startPatronDeparture(s.lifeScene.cast[0]); }); // time to go, but not in the middle of it
+    out.engaged = ra.status === 'engaged' && rb.status === 'engaged' && ra.partner === rb.id && ra.story.length > 0;
+    s.breakUp(ra, rb);
+    [ra, rb] = couple();
+    s.saidYes = (sc, a, b, ring) => no(sc, a, b, ring, stage); s.saidNo = no;
+    play('proposal no', 'proposal');
+    out.apart = !ra.partner && !rb.partner && !ra.status && s.diary.some((d) => d.startsWith('💔'));
+    // Building on the stage in the middle of one doesn't leave anyone stuck.
+    play('built over', 'circle', () => { s.cash = 1e6; const { clear } = s.lifeScene; for (const k of clear || []) { const [x, y] = k.split(',').map(Number); if (s.footprintValid([[x, y]], 'plant')) { s.selectedProp = 'plant'; s.placeProp(x, y); s.selectedProp = null; } } });
+    // Leaving, and coming back another night: the same name, look and colours, and the night counted.
+    s.regulars = []; s.regularTex = {}; s.patrons.forEach((p) => { p.regular = undefined; });
+    fill();
+    const [p, q] = s.lifeCrowd();
+    p.mood = q.mood = 90;
+    const r = s.makeRegular(p), r2 = s.makeRegular(q);
+    s.makeCouple(r, r2, 'engaged'); r.together = r2.together = 1;
+    const tex = p.container.patronTex, look = p.container.patronCharacter;
+    out.home = [p, q].every((x) => { s.finalizeDeparture(x); return true; });
+    step(3000);
+    out.away = !s.regularInside(r.id) && s.regularAway(r.id);
+    out.notYet = s.regularAt[r.id] > T;
+    s.streetQueue.forEach((x) => x.container.destroy()); s.streetQueue = [];
+    s.streetArrival(false, { regular: r.id });
+    out.together = s.streetQueue.length === 2 && s.streetQueue[1].info.regular === r2.id;
+    const back = s.regularLook(r.id);
+    out.sameLook = back.character === look && (tex === `patron_${look}` ? back.tex === tex : JSON.stringify(s.varietyLive[back.tex].colours) === JSON.stringify(r.colours));
+    s.streetQueue.forEach((x) => x.container.destroy()); s.streetQueue = []; // (let in by hand, not by the bouncer)
+    s.streetArrival = () => {}; s.makeRegular = () => null;
+    for (const id of [r.id, r2.id]) {
+      const known = s.regularLook(id);
+      for (let i = 0; i < 60 && !s.regularInside(id); i++) { s.patrons.filter((x) => !x.regular).slice(0, 3).forEach((x) => s.startPatronDeparture(x)); s.trySpawnPatron(known.character, { regular: id, tex: known.tex }); step(1000); }
     }
-  }
-  return { runs, bad };
-});
-check('every club moment works out for every choice, lucky, unlucky and left alone', momentRun.runs === 36 && momentRun.bad.length === 0, JSON.stringify(momentRun));
-const momentRules = await page.evaluate(() => {
-  const s = window.__clubNova.scene.getScene('club');
-  const out = {};
-  s.cash = 0;
-  s.startMoment('blackout');
-  out.dark = !!s.blackout;
-  s.tickMoments(0);
-  out.tooDear = document.querySelectorAll('.momentChoice')[0].disabled && !s.chooseMoment(0) && !s.moment.done;
-  const left = s.moment.left;
-  document.getElementById('restartConfirm').classList.add('open');
-  s.tickMoments(5000);
-  out.waits = s.moment.left === left && getComputedStyle(document.getElementById('momentBox')).display === 'none';
-  document.getElementById('restartConfirm').classList.remove('open');
-  s.tickMoments(0);
-  s.chooseMoment(1, 0);
-  out.candles = !!s.blackout && s.blackout.glows.length > 5;
-  s.closeMoment(); s.endBlackout();
-  s.drinkStock = 1; s.cash = 10; s.startMoment('delivery'); s.chooseMoment(0, 0.99);
-  out.fineCapped = s.cash === 0;
-  s.closeMoment();
-  const cap = s.patronCapacity();
-  s.letCrewIn(); out.crew = s.patronCapacity() > cap; s.crewLeft = 0; s.crewUntil = 0;
-  out.saved = s.serializeState().moments.blackout >= 1;
-  out.scales = s.momentCash(1);
-  s.cash = 1000;
-  return out;
-});
-check('club moments: too dear greys out, the clock waits behind dialogs, candles, fines never go below zero, the crew fits, and they are saved',
-  momentRules.dark && momentRules.tooDear && momentRules.waits && momentRules.candles && momentRules.fineCapped && momentRules.crew && momentRules.saved, JSON.stringify(momentRules));
+    step(5000);
+    const inside = s.regularInside(r.id);
+    out.sameName = !!inside && inside.name === r.name && r.visits === 2;
+    out.married = r.status === 'married' && r2.status === 'married';
+    s.openInfoCard('guest', inside); s.refreshInfoCard();
+    out.card = document.getElementById('infoStory').textContent.includes('Married to') && document.getElementById('infoRole').textContent.includes('night 2');
+    s.closeInfoCard();
+    s.openPeople();
+    out.book = document.querySelectorAll('.personRow').length === 2 && document.querySelectorAll('.personHere').length === 2 && document.getElementById('peopleTab').style.display !== 'none';
+    box.classList.remove('open');
+    out.saved = JSON.stringify(s.serializeState().regulars);
+    s.saveGame();
+    return out;
+  });
+  await lp.reload();
+  await ready();
+  const kept = await lp.evaluate(() => { const s = window.__clubNova.scene.getScene('club'); const before = JSON.stringify(s.regulars); const diary = s.diary.length;
+    s.loadRegulars([{ id: 1, name: 'A B', look: 'girl01', partner: 7, friends: [9, 'x'], colours: { skin: 'red' }, story: [5] }, { id: 2, name: 'No Look', look: 'nobody' }, null], 'junk');
+    return { before, diary, odd: JSON.stringify(s.regulars), oddDiary: s.diary.length }; });
+  const played = Object.entries(life.scenes).filter(([, v]) => !(v.started && v.secs > 5 && v.secs < 74 && v.cast >= 2)).map(([k]) => k);
+  check('club life: a dance circle, birthday, blackout, conga line, love at first sight and a proposal (yes and no) each play to the end by themselves and give everyone back',
+    played.length === 0 && Object.keys(life.scenes).length === 8 && life.free && life.firstNames && life.waits && life.starts && life.engaged && life.apart, JSON.stringify({ ...life, saved: undefined }));
+  check('regulars: a couple goes home, comes back together in the same colours, marries, and is on the guest card and in the book',
+    life.home && life.away && life.notYet && life.together && life.sameLook && life.sameName && life.married && life.card && life.book, JSON.stringify({ ...life, saved: undefined }));
+  check('regulars and the diary are saved, and a broken save loads safely', kept.before === life.saved && kept.diary > 0 && kept.oddDiary === 0
+    && kept.odd === JSON.stringify([{ id: 1, name: 'A B', look: 'girl01', colours: { skin: null, cloth: [], hair: null }, kind: '', drink: null, visits: 1, friends: [], partner: null, status: null, together: 0, story: [] }]), JSON.stringify(kept));
+  await ctx.close();
+}
 
 check('no errors in the page', errors.length === 0, errors.join(' | '));
 

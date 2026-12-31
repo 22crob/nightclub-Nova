@@ -139,7 +139,7 @@ export class VarietyMixin {
         repeat: -1,
       });
     }
-    this.varietyLive[key] = { character, users: 0, canvas, rows, cols, W, H, meta };
+    this.varietyLive[key] = { character, users: 0, canvas, rows, cols, W, H, meta, colours };
     return key;
   }
 

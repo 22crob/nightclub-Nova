@@ -39,13 +39,14 @@ import { SelectionMixin } from './selection.js';
 import { GoalsMixin } from './goals.js';
 import { VarietyMixin } from './variety.js';
 import { LooksMixin } from './looks.js';
+import { ClubLifeMixin } from './clubLife.js';
+import { RegularsMixin } from './regulars.js';
 import { MeterMixin } from './meter.js';
 import { ClubNameMixin } from './clubName.js';
 import { DailyMixin } from './daily.js';
 import { DrinksMixin } from './drinks.js';
 import { TestModeMixin } from './testMode.js';
 import { PopularityMixin } from './popularity.js';
-import { MomentsMixin } from './moments.js';
 import { UpgradesMixin } from './upgrades.js';
 import { PartyFxMixin } from './partyFx.js';
 import { TutorialMixin } from './tutorial.js';
@@ -412,7 +413,8 @@ export class ClubScene extends Phaser.Scene {
     this.setupTutorial(); // the How to play guide (tutorial.js)
     this.setupTouchPlace(); // drag-and-confirm placing on phones (touchPlace.js)
     this.setupAppUpdate(); // the New version button (appUpdate.js)
-    this.setupMoments(); // surprises that need a quick choice (moments.js)
+    this.setupRegulars(); // the people the club remembers (regulars.js)
+    this.setupClubLife(); // things that just happen (clubLife.js)
     this.setupMeter(); // the drink meter on the right edge (meter.js)
     this.setupWallHeightBar(); // Low / Middle / High for wall decorations (wallDecor.js)
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.tickMeter() });
@@ -448,7 +450,6 @@ export class ClubScene extends Phaser.Scene {
 
 applyMixins(ClubScene, [
   PopularityMixin,
-  MomentsMixin,
   UpgradesMixin,
   PartyFxMixin,
   TutorialMixin,
@@ -488,6 +489,8 @@ applyMixins(ClubScene, [
   GoalsMixin,
   VarietyMixin, LooksMixin,
   MeterMixin,
+  RegularsMixin,
+  ClubLifeMixin,
   ClubNameMixin,
   DailyMixin,
   DrinksMixin,

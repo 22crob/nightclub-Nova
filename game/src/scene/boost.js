@@ -136,7 +136,7 @@ export class BoostMixin {
   // Who can answer the call: not leaving, arguing, in line at a bar (being
   // served), or already doing it (a drink on order or in hand counts).
   canRally(p, kind) {
-    if (p.leaving || p.gone || p.arguing || p.queue) return false;
+    if (p.leaving || p.gone || p.arguing || p.queue || p.inScene) return false;
     if (p.activity && p.activity.kind === kind) return false;
     if (kind === 'dance' && this.isDancing(p)) return false;
     return true;

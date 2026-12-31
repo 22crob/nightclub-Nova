@@ -250,7 +250,7 @@ export const VISIT = {
 // The `luxury` kinds get more common the fancier the club: their share is
 // multiplied by 1 + luxury / GUEST_LUXURY.per.
 export const GUEST_TYPES = [
-  { key: 'regular', label: 'Regular', share: 34, tip: 1, weights: { dance: 3, drink: 3, sit: 2, chat: 3, wander: 1 } },
+  { key: 'regular', label: 'Easygoing', share: 34, tip: 1, weights: { dance: 3, drink: 3, sit: 2, chat: 3, wander: 1 } },
   { key: 'partier', label: 'Party Animal', share: 22, tip: 1, weights: { dance: 6, drink: 5, sit: 1, chat: 2, wander: 1 } },
   { key: 'social', label: 'Social Butterfly', share: 22, tip: 1, weights: { dance: 1, drink: 2, sit: 5, chat: 6, wander: 1 } },
   { key: 'bigSpender', label: 'Big Spender', share: 9, luxury: true, tip: 1.6, pricey: true, weights: { dance: 2, drink: 6, sit: 2, chat: 2, wander: 1 } },
@@ -512,18 +512,31 @@ export const ADMIRE = { weight: 1.2, lookMs: 3000, tipPerDollar: 0.08, tipMin: 5
 // live ones in goalProgress()): drinks, bought, decorBought, bonuses,
 // boosts, rushes, dancersAtOnce, parties, expansions, happyGuests, level,
 // fullClub, hired, celebs, capacity, rating, admired.
-// Club moments (src/scene/moments.js): from `fromLevel`, the first one
-// firstMs after opening the game, then one every everyMs. You get chooseMs to
-// decide, and the result shows for resultMs. A minute of takings is
-// cashBase x level ^ cashPower (at least minCash), fitted to the party prices;
-// XP is xpBase + xpPerLevel a level, times the outcome's `xp`.
-export const MOMENTS = {
-  fromLevel: 3, firstMs: [150000, 240000], everyMs: [300000, 480000], testHurry: 0.1, tickMs: 500, chooseMs: 30000, resultMs: 9000,
-  cashBase: 5, cashPower: 1.6, minCash: 40, xpBase: 12, xpPerLevel: 2,
-  pairWithin: 3, crowdVibe: 60,
-  darkness: 0.8, candleDarkness: 0.55, candles: 26, candleMs: 40000,
-  spirit: { fired: { ms: 120000, fun: 1.6 }, sulking: { ms: 60000, fun: 0.55 } },
-  crewSize: 5, crewRoomMs: 240000, crewMood: 85,
+// Club life (src/scene/clubLife.js): things that just happen in the room,
+// one at a time, from `fromLevel`: the first firstMs after opening the game,
+// then every everyMs. `kneel`: how far the seated drawing drops for a
+// proposal, in px. cheerMood: how much it cheers up those watching.
+export const LIFE = {
+  fromLevel: 2, firstMs: [70000, 130000], everyMs: [110000, 200000], testHurry: 0.15, tickMs: 200, longestMs: 75000, stepMs: 380,
+  xp: 10, popularity: 5, cheerMood: 8, kneel: 11,
+  sparkChance: 0.75, maxCouples: 3, yesChance: 0.85,
+  ringSpots: 9, ringX: 112, ringY: 62, dim: 0.5, // the watchers' arc round a scene, in px, and how dark the rest of the room goes
+  soloMs: 7800, soloSpeed: 1.7,
+  darkness: 0.82, phoneDarkness: 0.6, blackoutMs: 17000,
+  congaStart: 4, congaMax: 11, congaSteps: 66, congaStepMs: 430,
+};
+
+// The people the club remembers (src/scene/regulars.js): at most `max`, and
+// base + perLevel a level join by chance (joinChance of those leaving at
+// least minMood happy). `share` of arrivals are a regular coming back, at
+// most maxInside (and maxShare of the guests the club fits) at once, each away for awayMs between nights. A couple is
+// ready for a proposal after nightsToPropose nights together, and marries
+// after nightsToMarry more.
+export const REGULARS = {
+  max: 24, base: 4, perLevel: 0.6, joinChance: 0.2, minMood: 75,
+  share: 0.45, maxInside: 8, maxShare: 0.35, awayMs: [240000, 600000], testHurry: 0.25, comingMs: 150000,
+  chatsToFriends: 1, nightsToPropose: 2, nightsToMarry: 2, milestones: [5, 10, 25, 50],
+  storyLines: 8, diaryLines: 20,
 };
 
 export const GOALS = [

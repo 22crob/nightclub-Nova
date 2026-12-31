@@ -63,15 +63,6 @@
     <div id="tutorialText"></div>
     <div class="tutorialButtons"><div id="tutorialSkip" class="tutorialLink">Skip the guide</div><div id="tutorialNext" class="summaryButton">Next</div></div>
   </div>
-  <!-- A club moment: something happened and needs a quick choice (scene/moments.js). -->
-  <div id="momentBox" role="status">
-    <div class="momentHead"><span id="momentEmoji"></span><span id="momentTitle"></span></div>
-    <div id="momentText"></div>
-    <div id="momentGains"></div>
-    <div id="momentChoices"></div>
-    <div id="momentDone" class="summaryButton">OK</div>
-    <div class="momentClock"><div id="momentFill"></div></div>
-  </div>
   <div id="namePrompt" class="overlay">
     <div class="summaryCard">
       <div id="namePromptTitle" class="summaryTitle">Name your club!</div>
@@ -126,6 +117,17 @@
 
   <!-- Party wrap-up: what happened during the party (see
        showPartySummary() in scene/parties.js). -->
+  <!-- The Regulars book: what's been happening, and everyone the club
+       knows (scene/regulars.js). -->
+  <div id="peopleBox" class="overlay">
+    <div class="summaryCard peopleCard">
+      <div class="summaryTitle">Your regulars</div>
+      <div id="peopleClose" class="infoClose" data-tip-name="Close">✕</div>
+      <div id="peopleDiary"></div>
+      <div id="peopleList"></div>
+    </div>
+  </div>
+
   <div id="partySummary" class="overlay">
     <div class="levelCard summaryCard">
       <div class="levelTitle" id="partySummaryTitle">Party wrap-up</div>
@@ -221,6 +223,7 @@
         <div class="infoQuote" id="infoQuote">"Nice place!"</div>
         <div class="infoName" id="infoName">Guest</div>
         <div class="infoRole" id="infoRole">Guest</div>
+        <div class="infoStory" id="infoStory" style="display:none"></div>
       </div>
     </div>
     <!-- Round action buttons under the avatar; hovering shows what each does -->
@@ -270,6 +273,7 @@
        down the three goals showing; the x (or the tab again) closes them. -->
   <div id="goalSide">
     <div id="goalTab" data-icon="artGoals" data-tip-name="Goals" data-tip-text="Finish goals for cash and XP."><span id="goalsBadge" class="countBadge"></span></div>
+    <div id="peopleTab" data-icon="artPeople" data-tip-name="Regulars" data-tip-text="The people your club knows by name, and what's been happening to them." style="display:none"></div>
     <div id="goals">
       <div id="goalsTop"><span id="goalsTitle">Goals</span><div id="goalsClose" class="infoClose" data-tip-name="Close">✕</div></div>
       <div id="goalList"></div>

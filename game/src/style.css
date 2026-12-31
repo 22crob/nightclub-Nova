@@ -1633,41 +1633,36 @@ body.kick #navBar .navPad > .uiArt { transform: none; }
 #dock .celebLiking { height: 3px; bottom: 1px; }
 .propSlot.celebSlot.locked .icon.celebFace { filter: brightness(0.25) saturate(0.3); }
 
-/* Club moments (scene/moments.js): a framed card at the top with a timer
-   along its bottom edge; out of the way while building. */
-#momentBox {
-  display: none; position: fixed; top: calc(74px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 44;
-  width: min(400px, calc(100vw - 20px)); box-sizing: border-box; padding: 10px 14px 16px; border: 4px solid transparent; border-radius: 8px; overflow: hidden;
-  background: var(--nc-blue) padding-box, var(--nav-frame) border-box; box-shadow: var(--nc-frame), 0 0 0 4px rgba(255, 61, 220, 0.55);
+/* The Regulars book (scene/regulars.js): a tab beside Goals, a pink dot when
+   something's happened, and the book itself. */
+#peopleTab {
+  position: absolute; left: calc(100% + 10px); top: 0; width: 58px; height: 58px; box-sizing: border-box; padding: 7px; border-radius: 8px; cursor: pointer;
+  background: var(--nav-frame); box-shadow: 0 0 0 1.5px #52d6e6, 0 0 8px rgba(82, 214, 230, 0.55), 0 3px 6px rgba(0, 0, 0, 0.55);
 }
-#momentBox.open { display: block; animation: summaryIn 0.2s ease-out; }
-#momentBox.away { display: none; }
-#momentBox.good { box-shadow: var(--nc-frame), 0 0 0 4px rgba(141, 255, 122, 0.6); }
-#momentBox.bad { box-shadow: var(--nc-frame), 0 0 0 4px rgba(255, 150, 90, 0.6); }
-.momentHead { display: flex; align-items: center; gap: 8px; }
-#momentEmoji { font-size: 24px; line-height: 1; }
-#momentTitle { font-family: var(--nc-font); font-stretch: condensed; font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 2px 0 rgba(0, 12, 45, 0.95); }
-#momentText { margin-top: 4px; font-size: 14px; font-weight: 700; line-height: 1.35; color: #fff; text-shadow: 0 1px 2px #000; }
-#momentChoices { display: flex; gap: 8px; margin-top: 10px; }
-#momentChoices:empty, #momentGains:empty { display: none; }
-.momentChoice {
-  flex: 1 1 0; min-width: 0; min-height: 48px; padding: 5px 8px; border: none; border-radius: 6px; cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  background: var(--nav-button); box-shadow: 0 0 0 1.5px #52d6e6, inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 5px rgba(0, 0, 0, 0.55);
-  font-family: inherit; font-size: 13.5px; font-weight: 800; line-height: 1.15; color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+#goalSide.open #peopleTab { left: 68px; }
+#peopleTab:hover { filter: brightness(1.1); }
+#peopleTab > .uiArt { width: 44px; height: 44px; }
+#peopleTab.news:after { content: ""; position: absolute; right: -4px; top: -4px; width: 13px; height: 13px; border-radius: 50%; background: #ff3d8b; box-shadow: 0 0 0 2px #fff; }
+.summaryCard.peopleCard { position: relative; width: min(520px, calc(100vw - 28px)); }
+#peopleClose { position: absolute; top: 12px; right: 12px; }
+#peopleDiary {
+  max-height: 92px; overflow-y: auto; margin: 10px 0; padding: 8px 12px; border-radius: 6px; text-align: left; line-height: 1.55;
+  font-size: 13px; font-weight: 700; color: #ffe9b0; background: #071330; box-shadow: inset 0 0 0 1px rgba(82, 214, 230, 0.4);
 }
-.momentChoice:hover { filter: brightness(1.12); }
-.momentChoice:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.momentChoice:disabled { filter: grayscale(1) brightness(0.6); cursor: default; }
-.momentPrice { font-family: var(--money-font); font-size: 12px; color: #ffe45c; }
-#momentGains { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-#momentGains span { padding: 2px 8px; border-radius: 4px; background: #0b1a3c; font-family: var(--money-font); font-size: 12.5px; font-weight: 800; }
-#momentGains .up { color: #9dff8a; }
-#momentGains .down { color: #ffb98a; }
-#momentDone { margin: 10px 0 0 auto; width: fit-content; padding: 4px 20px; font-size: 13px; min-width: 0; }
-.momentClock { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #050c20; }
-#momentFill { height: 100%; transform-origin: left; background: linear-gradient(90deg, #ff3ddc, #ff9a3a); transition: transform 0.5s linear; }
+#peopleList { max-height: min(46vh, 430px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
+.personRow { display: flex; gap: 11px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; text-align: left; background: #071330; box-shadow: inset 0 0 0 1px rgba(82, 214, 230, 0.28); }
+.personRow.here { cursor: pointer; box-shadow: inset 0 0 0 1.5px #52d6e6; }
+.personRow.here:hover { background: #0e2350; }
+.personFace { flex: none; width: 56px; height: 56px; border-radius: 6px; background: #1d3a78 center / contain no-repeat; }
+.personText { flex: 1; min-width: 0; }
+.personName { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; font-weight: 800; color: #fff; }
+.personHere { flex: none; padding: 2px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 800; color: #06231a; background: #6df0b0; }
+.personFacts { margin-top: 2px; font-size: 12px; font-weight: 700; color: #9fe8ff; }
+.personStory { margin-top: 3px; font-size: 12px; font-weight: 600; color: #d7def2; }
+.peopleEmpty { padding: 16px; font-size: 14px; color: #d7def2; }
+.infoStory { margin-top: 3px; font-size: 11px; line-height: 1.35; font-weight: 700; color: #ffe9b0; }
 @media (orientation: portrait) and (width <= 560px) {
-  #momentBox { top: calc(140px + env(safe-area-inset-top, 0px)); }
-  #momentBox.underBanner { top: calc(212px + env(safe-area-inset-top, 0px)); }
+  #peopleTab { width: 46px; height: 46px; padding: 5px; left: 54px; }
+  #goalSide.open #peopleTab { left: 54px; }
+  #peopleTab > .uiArt { width: 36px; height: 36px; }
 }

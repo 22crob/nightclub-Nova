@@ -53,6 +53,7 @@ export class BarsMixin {
   // the doorway (so people can get in and out; see doorZone()).
   keepOffTiles() {
     const keys = new Set(this.doorZone());
+    for (const k of this.sceneTiles() || []) keys.add(k); // a proposal, a dance circle (clubLife.js)
     for (const rec of this.hireableRecords()) {
       if (!this.isWorked(rec)) continue;
       for (const [x, y] of this.barQueueTiles(rec)) keys.add(`${x},${y}`);

@@ -318,7 +318,8 @@ export class ActivitiesMixin {
     const free = (p) => p !== patron && !p.gone && !p.leaving && !p.queue && !p.sitting && !p.moving
       && (!p.activity || p.activity.kind === 'wander') && !p.chatWith;
     const near = this.patrons.filter((p) => free(p) && Math.abs(p.gx - patron.gx) + Math.abs(p.gy - patron.gy) <= 7);
-    for (const other of near.sort((a, b) => (Math.abs(a.gx - patron.gx) + Math.abs(a.gy - patron.gy)) - (Math.abs(b.gx - patron.gx) + Math.abs(b.gy - patron.gy)))) {
+    const known = (p) => (patron.regular && p.regular ? 6 : 0); // regulars look for each other (regulars.js)
+    for (const other of near.sort((a, b) => known(b) - known(a) + (Math.abs(a.gx - patron.gx) + Math.abs(a.gy - patron.gy)) - (Math.abs(b.gx - patron.gx) + Math.abs(b.gy - patron.gy)))) {
       const spot = [[1, 0], [-1, 0], [0, 1], [0, -1]]
         .map(([dx, dy]) => [other.gx + dx, other.gy + dy])
         .find(([x, y]) => this.inGrid(x, y) && !this.isBlockingProp(x, y) && !doorway.has(`${x},${y}`)
@@ -364,6 +365,7 @@ export class ActivitiesMixin {
       this.setPatronAnimation(p, 'idle');
     }
     if (this.maybeArgue(patron, other)) return true; // once in a while it goes badly (security.js)
+    this.regularsChatted(patron, other); // friends? (regulars.js)
     this.chatBubble(patron);
     this.popReaction(patron, 'happy', randRange(1500, 4000)); // a good chat
     this.popReaction(other, 'happy', randRange(2500, 6000));

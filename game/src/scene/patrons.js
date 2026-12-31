@@ -39,7 +39,7 @@ export class PatronsMixin {
   scheduleNextPatronSpawn() {
     this.time.delayedCall(randRange(...PATRON_SPAWN_INTERVAL) * this.spawnDelayFactor(), () => {
       // Someone walks up to the line outside: now and then a celebrity.
-      this.streetArrival(false, this.celebDropIn());
+      this.streetArrival(false, this.celebDropIn() || this.regularDropIn()); // or someone the club knows
       this.scheduleNextPatronSpawn();
     });
   }
@@ -108,6 +108,7 @@ export class PatronsMixin {
     this.patrons.push(patron);
     if (info && info.partyGuest) this.notePartyGuest(patron); // came for the party
     if (info && info.celeb) this.welcomeCelebrity(patron, info.celeb); // a celebrity dropping in
+    if (info && info.regular) this.regularArrives(patron, info.regular); // back for another night (regulars.js)
     this.chargeCover(patron);
     this.setPatronDepth(patron, gx + gy);
     this.updateUI(); // refresh the patrons-on-floor readout right away, not on the next tip/tick
@@ -288,7 +289,7 @@ export class PatronsMixin {
     this.tickGoals(); // most dancers at once, a full club (goals.js)
     for (let i = this.patrons.length - 1; i >= 0; i--) {
       const patron = this.patrons[i];
-      if (patron.gone) continue;
+      if (patron.gone || patron.inScene) continue; // in a scene: clubLife.js moves them
       if (patron.leaving) {
         // Normal progress toward the door is chained directly through
         // movePatronRandomly()'s own onComplete, not this tick — this only
@@ -446,7 +447,7 @@ export class PatronsMixin {
     // lifetime expiring mid-hop used to fire this via
     // startPatronDeparture() while the previous hop's tween hadn't finished
     // yet, stacking two competing tweens on the same container's x/y).
-    if (patron.moving || patron.gone) return;
+    if (patron.moving || patron.gone || patron.inScene) return;
     if (patron.sitting) { this.standUp(patron); return; }
 
     // A leaving patron already has its target pinned to the door by
@@ -556,6 +557,7 @@ export class PatronsMixin {
         patron.moving = false;
         if (patron.gone) return;
         this.setPatronDepth(patron, patron.gx + patron.gy);
+        if (patron.inScene) return; // a scene has them now (clubLife.js)
         const arrived = patron.gx === patron.targetGx && patron.gy === patron.targetGy;
         if (patron.leaving) {
           patron.departureHops = (patron.departureHops || 0) + 1;
@@ -710,6 +712,7 @@ export class PatronsMixin {
   // finalizeDeparture() below instead of picking a fresh destination.
   startPatronDeparture(patron) {
     if (patron.leaving) return; // already on its way out
+    if (patron.inScene) { patron.leaveAfterScene = true; return; } // once the scene's over (clubLife.js)
     patron.leaving = true;
     this.endChat(patron);
     this.leaveBarQueue(patron);
@@ -763,6 +766,7 @@ export class PatronsMixin {
     this.removeSeatOccluder(patron);
     this.leaveBarQueue(patron);
     this.patronLeaves(patron);
+    this.regularLeaves(patron); // remembered? (regulars.js)
     this.streetLeaver(patron.container.patronCharacter, patron.container.patronTex); // walks off down the street outside, in their colours
     // From here the patron is fading out at the door: nothing may move or
     // animate it again (its container is destroyed when the fade ends).

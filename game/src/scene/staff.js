@@ -307,6 +307,7 @@ export class StaffMixin {
     // without asking), doubled while the drink meter is full.
     const drink = this.drinkOf(patron.order || this.pickDrink(patron).key);
     patron.order = null;
+    patron.lastDrink = drink.key; // a regular's usual (regulars.js)
     const price = drink.price * this.drinkPriceFactor();
     const tip = Math.round(this.tipAmount(patron, price * randRange(...MONEY.drinkTip)) * this.barTricksFactor(rec));
     this.cash += price + tip;

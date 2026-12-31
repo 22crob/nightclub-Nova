@@ -397,12 +397,14 @@ export class StreetMixin {
     const k = this.streetQueue.length;
     // New arrivals walk up the left sidewalk from the front of the block.
     const start = already ? sp.slot(k) : { gx: sp.leftX, gy: sp.laneEnds[1] };
+    const known = info && info.regular ? this.regularLook(info.regular) : null; // someone the club knows, in their own colours (regulars.js)
     const celeb = info && info.celeb ? this.celebDef(info.celeb) : null; // a celebrity has their own look
-    const person = this.makeStreetPerson(start, this.streetQueueLayer, celeb ? celeb.character : undefined, celeb ? this.lookTexture(`celeb:${celeb.key}`) : true);
+    const person = this.makeStreetPerson(start, this.streetQueueLayer, celeb ? celeb.character : known ? known.character : undefined, celeb ? this.lookTexture(`celeb:${celeb.key}`) : known ? known.tex : true);
     person.info = info;
     if (info && info.celeb) this.addStarIcon(person.container); // a celebrity in the line
     person.slot = k;
     this.streetQueue.push(person);
+    if (known) this.regularOnTheWay(info.regular); // and whoever they're with, right behind
     if (already) {
       person.arrived = true;
       this.faceDoor(person);
