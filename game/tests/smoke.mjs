@@ -3680,6 +3680,13 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
       if (!free()) { out.free = false; out.why = [...(out.why || []), [name, !!s.blackout, !!s.sceneTiles(), s.patrons.filter((p) => p.container.active && !p.gone).map((p) => [!!p.inScene, !!p.sceneGoal, p.container.patronSprite.y, p.container.patronSprite.angle, p.container.patronSprite.isCropped, p.leaving]).filter((v) => v.slice(0, 5).some(Boolean))]]; }
       step(3000);
     };
+    // Someone holding up a $ coin isn't picked: it would cover the scene.
+    fill();
+    const holder = s.lifeCrowd()[0];
+    const coin = s.offerBonus(holder);
+    out.noCoins = !s.lifeCrowd().includes(holder);
+    s.removeBonus(coin);
+    out.noCoins = out.noCoins && s.lifeCrowd().includes(holder);
     // In its own turn, when nothing's in the way; not while a dialog is open.
     fill();
     const box = document.getElementById('peopleBox');
@@ -3758,7 +3765,7 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
     return { before, diary, odd: JSON.stringify(s.regulars), oddDiary: s.diary.length }; });
   const played = Object.entries(life.scenes).filter(([, v]) => !(v.started && v.secs > 5 && v.secs < 74 && v.cast >= 2)).map(([k]) => k);
   check('club life: a dance circle, birthday, blackout, conga line, love at first sight and a proposal (yes and no) each play to the end by themselves and give everyone back',
-    played.length === 0 && Object.keys(life.scenes).length === 8 && life.free && life.firstNames && life.waits && life.starts && life.engaged && life.apart && life.kneels.length === 2 && life.kneels.every(Boolean), JSON.stringify({ ...life, saved: undefined }));
+    played.length === 0 && Object.keys(life.scenes).length === 8 && life.free && life.firstNames && life.noCoins && life.waits && life.starts && life.engaged && life.apart && life.kneels.length === 2 && life.kneels.every(Boolean), JSON.stringify({ ...life, saved: undefined }));
   check('regulars: a couple goes home, comes back together in the same colours, marries, and is on the guest card and in the book',
     life.home && life.away && life.notYet && life.together && life.sameLook && life.sameName && life.married && life.card && life.book, JSON.stringify({ ...life, saved: undefined }));
   check('regulars and the diary are saved, and a broken save loads safely', kept.before === life.saved && kept.diary > 0 && kept.oddDiary === 0
