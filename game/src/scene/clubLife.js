@@ -525,7 +525,7 @@ export class ClubLifeMixin {
     this.faceIn(a, b.container.x, b.container.y);
     this.faceIn(b, a.container.x, a.container.y);
     this.popReaction(a, 'hearts', 300, 1800);
-    this.popReaction(b, 'exclaim', 900, 1200);
+    this.popReaction(b, 'wow', 900, 1200);
     sc.at(2200, () => {
       this.gatherRound(sc, stage, 0, [a, b]);
       this.sceneWalk(a, stage.x, stage.y);
@@ -607,8 +607,8 @@ export class ClubLifeMixin {
       sc.at(2200, () => {
         const hands = this.kneel(a);
         const at = { x: hands.drawn ? a.container.x + hands.x * 1.12 : mid.x - 5, y: a.container.y + hands.y - (hands.drawn ? 4 : 0) };
-        for (const p of ring) { if (!p.sceneGoal && !p.moving) this.faceIn(p, mid.x, mid.y); this.popReaction(p, 'exclaim', randRange(200, 900)); }
-        this.popReaction(b, 'exclaim', 500, 1500);
+        for (const p of ring) { if (!p.sceneGoal && !p.moving) this.faceIn(p, mid.x, mid.y); if (Math.random() < 0.5) this.popReaction(p, Math.random() < 0.5 ? 'wow' : 'hearts', randRange(200, 1600)); }
+        this.popReaction(b, 'wow', 500, 1500);
         this.showToast(`💍 ${first(a.name)} is proposing to ${first(b.name)}!`, 5000);
         SFX.trophy();
         // The ring, held out between them, with a glint.
@@ -821,7 +821,7 @@ export class ClubLifeMixin {
       this.sceneWalk(waiter, stage.x + 1, stage.y - 1, () => {
         this.faceIn(waiter, who.container.x, who.container.y, 'idle', true);
         this.faceIn(who, container.x, container.y, 'idle', true);
-        this.popReaction(who, 'exclaim', 0, 1200);
+        this.popReaction(who, 'wow', 0, 1200);
         for (const p of pals) if (!p.moving && !p.sceneGoal) this.faceIn(p, mid.x, mid.y);
         this.djSays(`Happy birthday, ${first(who.name)}!`);
         // Everyone sings.
@@ -862,7 +862,7 @@ export class ClubLifeMixin {
     this.startBlackout();
     SFX.denied();
     const cast = this.lifeCrowd().filter((p) => this.castInScene(sc, p));
-    for (const p of this.patrons) if (!p.gone && !p.leaving) this.popReaction(p, 'exclaim', randRange(300, 1100), 1100);
+    for (const p of this.patrons) if (!p.gone && !p.leaving && Math.random() < 0.4) this.popReaction(p, 'wow', randRange(300, 1500), 1100);
     sc.at(1500, () => this.djSays('Uh... nobody panic!'));
     // One phone light goes up, then another, then all of them.
     const holders = shuffle(this.patrons.filter((p) => !p.gone && !p.leaving && (cast.includes(p) || p.sitting)));

@@ -154,17 +154,22 @@ export class ReactionsMixin {
       g.strokePath();
     });
 
-    // An exclamation mark on an orange badge.
-    make('react_exclaim', (g) => {
-      g.fillStyle(0xff8a1a, 1);
-      g.fillCircle(r, r, r - 4);
-      g.fillStyle(0xffffff, 0.3);
-      g.fillEllipse(r - 8, r - 14, 20, 9);
-      g.lineStyle(3, 0x10233d, 1);
-      g.strokeCircle(r, r, r - 4);
-      g.fillStyle(0xffffff, 1);
-      g.fillRoundedRect(r - 4, r - 17, 8, 22, 3);
-      g.fillCircle(r, r + 13, 4.5);
+    // Wow: the same face, wide-eyed with a little round open mouth (it was an
+    // exclamation mark on an orange badge; the owner found that ugly).
+    make('react_wow', (g) => {
+      face(g);
+      for (const x of [r - 10, r + 10]) {
+        g.fillStyle(0xffffff, 1);
+        g.fillCircle(x, r - 4, 7);
+        g.lineStyle(2.5, ink, 1);
+        g.strokeCircle(x, r - 4, 7);
+        g.fillStyle(ink, 1);
+        g.fillCircle(x, r - 4, 3);
+      }
+      g.fillStyle(0x5a1a10, 1);
+      g.fillEllipse(r, r + 13, 11, 13);
+      g.lineStyle(2.5, ink, 1);
+      g.strokeEllipse(r, r + 13, 11, 13);
     });
 
     // A music note on a purple badge.

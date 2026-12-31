@@ -127,7 +127,7 @@ export class BoostMixin {
       this.time.delayedCall(at, () => {
         if (p.gone || p.leaving || !this.isDancing(p)) return;
         p.reactingUntil = 0;
-        this.popReaction(p, Math.random() < 0.5 ? 'hearts' : 'exclaim', 0, randRange(900, 1300));
+        this.popReaction(p, Math.random() < 0.5 ? 'hearts' : 'excited', 0, randRange(900, 1300));
       });
     }
     this.time.delayedCall(BOOST.exciteMs + 50, () => { if (!p.gone) this.energize(p); });
