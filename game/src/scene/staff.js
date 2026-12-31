@@ -209,7 +209,7 @@ export class StaffMixin {
     // Each extra bartender looks different from the ones already working.
     const others = kind === 'bartender' ? this.bartenderCount() : 0;
     const type = { ...STAFF_TYPES[kind], character: STAFF_TYPES[kind].character + others * 3 };
-    rec.staff = { kind, container: this.createStaffSprite(type) };
+    rec.staff = { kind, container: this.createStaffSprite(type, kind === 'dj' ? 'dj' : this.freeLook('bartender')) };
     this.propLayer.add(rec.staff.container);
     this.positionStaff(rec);
   }
@@ -224,7 +224,8 @@ export class StaffMixin {
     if (!this.isWorked(rec)) for (const unit of this.barGroup(rec)) this.clearBarQueue(unit);
   }
 
-  createStaffSprite(type) {
+  // `look`: the job's look (looks.js), 'bartender:1' or 'dj'.
+  createStaffSprite(type, look) {
     const container = this.add.container(0, 0);
     if (!this.hasCharacterSprites()) {
       container.add(this.add.ellipse(0, -12 * PROP_SCALE, 18 * PROP_SCALE, 30 * PROP_SCALE, 0xffd24d, 1));
@@ -232,12 +233,15 @@ export class StaffMixin {
     }
     const character = this.everyoneLook() ?? type.character % PATRON_SHEETS.length;
     const meta = patronMetaOf(character);
-    const sprite = this.add.sprite(0, 0, `patron_${character}`);
+    const tex = (look && this.lookTexture(look)) || `patron_${character}`;
+    const sprite = this.add.sprite(0, 0, tex);
     sprite.setOrigin(meta.originX, meta.originY);
     sprite.setScale((CHARACTER_DISPLAY_HEIGHT * 0.9) / meta.standingHeight);
     container.add(sprite);
     container.staffSprite = sprite;
     container.staffCharacter = character;
+    container.staffTex = tex;
+    if (tex !== `patron_${character}`) { container.lookName = look; this.wearRepaint(container, tex); }
     return container;
   }
 
@@ -291,7 +295,7 @@ export class StaffMixin {
     const mirrored = faceOut[0] !== 0;
     c.scaleX = mirrored ? -1 : 1;
     const clip = rec.staff.kind === 'dj' ? 'dance' : 'idle';
-    sprite.play(`patron_${c.staffCharacter}_${clip}_${front ? 'front' : 'back'}`);
+    sprite.play(`${c.staffTex}_${clip}_${front ? 'front' : 'back'}`);
   }
 
   // --- Drinks and wages ---------------------------------------------------
@@ -577,10 +581,10 @@ export class StaffMixin {
       return row;
     };
     // A person's card: their headshot, name on top, what they do underneath.
-    const personCard = (title, text, character, name, role) => {
+    const personCard = (title, text, character, name, role, look) => {
       const card = this.makeCard(title, text, null);
       card.slot.classList.add('staffPerson');
-      const shot = this.headshotUrl(character);
+      const shot = (look && this.lookPicture(look, true)) || this.headshotUrl(character);
       if (shot) card.icon.style.backgroundImage = `url(${shot})`;
       card.icon.classList.add('headshot');
       const label = document.createElement('div');
@@ -652,7 +656,7 @@ export class StaffMixin {
         if (staffRec && !staffRec.staff.name) staffRec.staff.name = this.staffNameFor(`bar:${staffRec.anchor}`);
         const look = staffRec ? staffRec.staff.container.staffCharacter : type.character;
         const name = staffRec ? staffRec.staff.name.split(' ')[0] : 'Hire one';
-        const { slot, button, cost } = personCard(`Bartender · ${barName}`, status, look, name, def.label);
+        const { slot, button, cost } = personCard(`Bartender · ${barName}`, status, look, name, def.label, staffRec ? staffRec.staff.container.lookName : 'bartender:0');
         slot.classList.add('staffSlot');
         slot.classList.toggle('staffed', working > 0);
         if (!working) button.classList.add('vacant');
@@ -676,7 +680,7 @@ export class StaffMixin {
       const text = house
         ? 'Your house bouncer: keeps the door, breaks up arguments and walks troublemakers out. Always on the team, free.'
         : `A bouncer you hired: watches their part of the room and walks troublemakers out · $${BOUNCERS.wage} every 30 seconds.`;
-      const { slot, cost } = personCard(`Bouncer · ${g.name}`, text, g.container.staffCharacter, g.name.split(' ')[0], house ? 'At the door' : 'On the floor');
+      const { slot, cost } = personCard(`Bouncer · ${g.name}`, text, g.container.staffCharacter, g.name.split(' ')[0], house ? 'At the door' : 'On the floor', g.container.lookName);
       slot.classList.add('staffSlot', 'staffed', 'bouncerSlot');
       cost.textContent = house ? 'Free' : `$${BOUNCERS.wage}/30s`;
       if (!house) fireButton(slot, 'Let this bouncer go.', () => this.fireBouncer());
@@ -688,7 +692,7 @@ export class StaffMixin {
       const text = unlocked
         ? `Hire another bouncer for $${bouncerCost}: they watch another part of the room and walk troublemakers out ($${BOUNCERS.wage} every 30 seconds).`
         : `Another bouncer unlocks at level ${nextB}.`;
-      const { slot, button, cost } = personCard('Hire a bouncer', text, BOUNCERS.characters[bouncers] ?? 4, 'Hire one', 'Bouncer');
+      const { slot, button, cost } = personCard('Hire a bouncer', text, BOUNCERS.characters[bouncers] ?? 4, 'Hire one', 'Bouncer', 'bouncer:1');
       slot.classList.add('staffSlot', 'bouncerSlot', 'hireBouncer');
       button.classList.add('vacant');
       if (!unlocked) { button.classList.add('locked'); cost.textContent = `🔒 Lv ${nextB}`; }

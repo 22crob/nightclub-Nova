@@ -17,7 +17,10 @@ function check(name, ok, detail = '') {
   if (!ok) failures++;
 }
 
-const browser = await chromium.launch();
+// Some machines come with a Chromium of their own instead of the one this
+// Playwright version downloads.
+const ownChromium = '/opt/pw-browsers/chromium';
+const browser = await chromium.launch(!fs.existsSync(chromium.executablePath()) && fs.existsSync(ownChromium) ? { executablePath: ownChromium } : {});
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -914,7 +917,7 @@ const bonus = await page.evaluate((setup) => {
   s.patrons.forEach((q) => { q.moving = false; });
   return out;
 }, bonusSetup);
-check('a happy guest offers a high five or fist bump; clicking it pays $88 and opens no card', bonus.offered && bonus.paid === 88 && bonus.noCard && bonus.gone, JSON.stringify(bonus));
+check('a happy guest holds up a gold coin; clicking it pays $88 and opens no card', bonus.offered && bonus.paid === 88 && bonus.noCard && bonus.gone, JSON.stringify(bonus));
 check('an unclaimed bonus fades after about 8 seconds', bonus.life === 8 && bonus.expired, JSON.stringify(bonus));
 
 // Hovering and selecting: what's drawn under the cursor, pixel for pixel.
@@ -1789,11 +1792,66 @@ check('guests have no lasting thought bubbles over their heads', people.bubble, 
 check('a slammed bartender suggests Bottoms Up in a speech bubble; Bottoms Up doubles their speed for a while, then recovers', people.clickedBar && people.barCard && people.said && people.fast && people.cooling && people.backToNormal, JSON.stringify(people));
 check('Luxury grows with what you place, shows in the top bar and raises tips', people.luxuryUp > 0 && people.tipsUp && people.luxuryShown, JSON.stringify(people));
 
+// Staff and celebrities have looks of their own (looks.js), and level-up
+// pictures show the whole item.
+const ownLooks = await page.evaluate(() => {
+  const s = window.__clubNova.scene.getScene('club');
+  const out = {};
+  const dj = s.clubBooth().staff.container;
+  const bar = s.hireableRecords().find((r) => r.staff).staff.container;
+  const guard = s.guards[0].container;
+  out.names = [dj.lookName, bar.lookName, guard.lookName];
+  out.worn = [dj.staffSprite, bar.staffSprite, guard.patronSprite].map((sp) => sp.texture.key);
+  out.apart = new Set(out.worn).size === 3 && out.worn.every((k) => /^patron_\d+v\d+$/.test(k));
+  out.faces = new Set(['dj', 'bartender:0', 'bartender:1', 'bouncer:0', 'celeb:rico', 'celeb:jett'].map((n) => s.lookPicture(n, true))).size === 6;
+  out.notShared = Object.values(s.varietyLive).filter((r) => r.look).length >= 3;
+  const box = document.createElement('div');
+  box.className = 'unlockPic';
+  box.style.backgroundImage = 'url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)';
+  document.body.appendChild(box);
+  out.fit = getComputedStyle(box).backgroundSize;
+  box.remove();
+  return out;
+});
+check('the DJ, bartenders, bouncers and celebrities each have their own look', ownLooks.apart && ownLooks.faces && ownLooks.notShared && /^dj$/.test(ownLooks.names[0]) && ownLooks.names[1].startsWith('bartender') && ownLooks.names[2].startsWith('bouncer'), JSON.stringify(ownLooks));
+check('level-up pictures show the whole item, not a corner of it', ownLooks.fit === 'contain', ownLooks.fit);
+
+// Furniture walling off a bar or a guest can't stop the bar for good: a
+// spot nobody can walk to isn't used, and a boxed-in guest steps out.
+const walledBar = await page.evaluate(() => {
+  const s = window.__clubNova.scene.getScene('club');
+  const out = {};
+  const bar = s.hireableRecords().find((r) => r.staff);
+  const spot = s.barServiceSpot(bar);
+  out.open = !!spot;
+  out.refused = !s.doorStaysOpen(s.barGroup(bar).map((u) => s.barServiceSpot(u)).filter(Boolean));
+  const walls = [];
+  const wall = (x, y) => { const k = `${x},${y}`; if (s.inGrid(x, y) && !s.placed[k]) { s.placed[k] = { type: 'standingTable', tiles: [[x, y]], anchor: [x, y], facing: 0, test: true }; walls.push(k); } };
+  // Everything next to the bar's front column.
+  const column = s.barQueueTiles(bar);
+  const inside = new Set(column.map(([x, y]) => `${x},${y}`));
+  for (const [x, y] of column) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!inside.has(`${x + dx},${y + dy}`)) wall(x + dx, y + dy);
+  s.doorReachTiles = null;
+  out.type = !!s.isBlockingProp(...walls[0].split(',').map(Number));
+  out.shut = s.barServiceSpot(bar) === null && s.barWaitTiles([bar]).length === 0;
+  const p = s.patrons.find((q) => !q.gone && !q.leaving && !q.sitting) || (s.trySpawnPatron(), s.patrons[s.patrons.length - 1]);
+  s.tweens.killTweensOf(p.container);
+  [p.gx, p.gy] = spot; p.moving = false;
+  s.stepGuestsOff(s.placed[walls[0]]);
+  out.steppedOut = s.doorReach().has(`${p.gx},${p.gy}`);
+  for (const k of walls) delete s.placed[k];
+  s.doorReachTiles = null;
+  out.opens = !!s.barServiceSpot(bar);
+  return out;
+});
+check('a walled-off bar front is skipped and boxed-in guests step out', walledBar.open && walledBar.refused && walledBar.type && walledBar.shut && walledBar.steppedOut && walledBar.opens, JSON.stringify(walledBar));
+
 // From the owner's screenshots, part two: the DJ's song box (Change, Like),
 // seating a guest yourself, the VIP list, and the club's star rating.
 const extras = await page.evaluate(async () => {
   const s = window.__clubNova.scene.getScene('club');
   const out = {};
+  if (!s.songOrder) s.playSong(s.nextSongIndex()); // the night's first song may not have started yet: then Skip could land on the same one
   const index0 = s.songIndex;
   s.songStartedAt -= 30000;
   document.getElementById('songChange').click();
@@ -3445,7 +3503,7 @@ const noStockCard = await page.evaluate(() => {
 check('the Staff panel has no restock card or drink menu card (restocking is the drink meter)', noStockCard.n === 0 && noStockCard.menu === 0, JSON.stringify(noStockCard));
 
 // Phones: on a touch screen a tap on a guest opens their card, a tap
-// collects a high five (a little off the badge still counts), two fingers
+// collects a gold coin (a little off the badge still counts), two fingers
 // pinch to zoom, and the HUD's top panels don't overlap.
 {
   const phone = await browser.newContext({ ...devices['iPhone 13'] });
@@ -3506,7 +3564,7 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
   const sharp = await tp.evaluate(() => { const s = window.__clubNova.scene.getScene('club'); const c = s.game.canvas; return { dpr: window.devicePixelRatio, dots: c.width / c.getBoundingClientRect().width, cam: s.cameras.main.zoom }; });
   check('on a sharp phone screen the game draws at 2 dots per pixel, not stretched', sharp.dots === 2 && sharp.cam === 2, JSON.stringify(sharp));
   check('on a phone, tapping a guest opens their card', card);
-  check('on a phone, tapping a high five collects it', paid === bonus.amount, `paid ${paid}`);
+  check('on a phone, tapping a gold coin collects it', paid === bonus.amount, `paid ${paid}`);
   check('on a phone, two fingers pinch to zoom', z1 > z0 * 1.3, `${z0.toFixed(2)} -> ${z1.toFixed(2)}`);
   // Held upright a phone has its own layout (end of style.css): the player panel and the stats
   // are full-width rows, the tabs spread across the bottom, the action buttons just above them.

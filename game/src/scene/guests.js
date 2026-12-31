@@ -170,7 +170,7 @@ export class GuestsMixin {
     const rec = card.target;
     if (!rec.staff || !this.placed[`${rec.anchor[0]},${rec.anchor[1]}`]) { this.closeInfoCard(); return; }
     if (!rec.staff.name) rec.staff.name = this.staffNameFor(`bar:${rec.anchor}`);
-    this.setPortrait(document.getElementById('infoPortrait'), rec.staff.container.staffCharacter);
+    this.setPortrait(document.getElementById('infoPortrait'), rec.staff.container.staffCharacter, rec.staff.container.staffTex);
     const waiting = this.barGroupQueue(rec).length;
     set('infoName', rec.staff.name);
     set('infoRole', `Bartender · ${waiting} waiting · ${this.drinkStockLeft()}/${this.maxDrinkStock()} drinks in stock`);

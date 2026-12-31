@@ -422,7 +422,7 @@ export const BAR_QUEUE_LENGTH = 4;
 // except the patient ones (patientShare of customers), who keep waiting.
 export const BAR = {
   serveMs: 3000, walkMsPerUnit: 380,
-  patienceMs: 20000, patienceCheckMs: 2500, giveUpChance: 0.3, patientShare: 0.4, angryMs: 2000, giveUpMood: 8,
+  patienceMs: 20000, patienceCheckMs: 2500, giveUpChance: 0.3, patientShare: 0.4, angryMs: 2000, giveUpMood: 8, blockedWarnMs: 20000,
 };
 // How many bartenders you may hire: one more at each of these levels (one
 // to start, two at level 4, ... five at level 15). Extra bartenders can work
@@ -480,8 +480,8 @@ export const REACTIONS = {
 };
 
 // Clickable guest bonuses (see bonuses.js): a happy guest (mood at least
-// minMood) offers a high five or fist bump about every everyMs; clicking it
-// within lifeMs collects `amount`. size: the high five / fist bump badge,
+// minMood) holds up a gold $ coin about every everyMs; clicking it
+// within lifeMs collects `amount`. size: the coin badge,
 // tipSize: a decoration tip coin, in px.
 export const BONUS = { amount: 88, everyMs: [45000, 75000], lifeMs: 8000, minMood: 70, size: 78, tipSize: 46 };
 
@@ -516,7 +516,7 @@ export const GOALS = [
   { id: 'drinks5', text: 'Serve 5 drinks', stat: 'drinks', target: 5, cash: 40, xp: 10 },
   { id: 'decor1', text: 'Buy a decoration', stat: 'decorBought', target: 1, cash: 30, xp: 5 },
   { id: 'boost1', text: 'Use Bass Boost', stat: 'boosts', target: 1, cash: 40, xp: 10 },
-  { id: 'bonus1', text: 'Catch a high five', stat: 'bonuses', target: 1, cash: 30, xp: 5 },
+  { id: 'bonus1', text: 'Click a gold $ coin', stat: 'bonuses', target: 1, cash: 30, xp: 5 },
   { id: 'rush1', text: 'Start a Drink Rush', stat: 'rushes', target: 1, cash: 40, xp: 10 },
   { id: 'dance4', text: 'Get 4 guests dancing at once', stat: 'dancersAtOnce', target: 4, cash: 60, xp: 15 },
   { id: 'happy10', text: 'Send 10 guests home happy', stat: 'happyGuests', target: 10, cash: 80, xp: 15 },
@@ -526,7 +526,7 @@ export const GOALS = [
   { id: 'level3', text: 'Reach level 3', stat: 'level', target: 3, cash: 150, xp: 0 },
   { id: 'admire3', text: 'Collect 3 tips from guests admiring decorations', stat: 'admired', target: 3, cash: 80, xp: 15 },
   { id: 'buy10', text: 'Buy 10 things for your club', stat: 'bought', target: 10, cash: 120, xp: 25 },
-  { id: 'bonus10', text: 'Catch 10 high fives', stat: 'bonuses', target: 10, cash: 150, xp: 25 },
+  { id: 'bonus10', text: 'Click 10 gold $ coins', stat: 'bonuses', target: 10, cash: 150, xp: 25 },
   { id: 'dance8', text: 'Get 8 guests dancing at once', stat: 'dancersAtOnce', target: 8, cash: 150, xp: 30 },
   { id: 'cap12', text: 'Get popular enough to fit 12 guests', stat: 'capacity', target: 12, cash: 200, xp: 30 },
   { id: 'drinks100', text: 'Serve 100 drinks', stat: 'drinks', target: 100, cash: 250, xp: 40 },
@@ -543,6 +543,27 @@ export const GOALS = [
   { id: 'level8', text: 'Reach level 8', stat: 'level', target: 8, cash: 800, xp: 0 },
   { id: 'parties10', text: 'Throw 10 parties', stat: 'parties', target: 10, cash: 800, xp: 120 },
   { id: 'level10', text: 'Reach level 10', stat: 'level', target: 10, cash: 1500, xp: 0 },
+  // The longer game: the October 2026 list ran out around level 10.
+  { id: 'dance15', text: 'Get 15 guests dancing at once', stat: 'dancersAtOnce', target: 15, cash: 1500, xp: 150 },
+  { id: 'admire50', text: 'Collect 50 tips from guests admiring decorations', stat: 'admired', target: 50, cash: 1500, xp: 150 },
+  { id: 'cap24', text: 'Get popular enough to fit 24 guests', stat: 'capacity', target: 24, cash: 2000, xp: 180 },
+  { id: 'expand8', text: 'Expand your club 8 times', stat: 'expansions', target: 8, cash: 2500, xp: 200 },
+  { id: 'level15', text: 'Reach level 15', stat: 'level', target: 15, cash: 3000, xp: 0 },
+  { id: 'drinks1000', text: 'Serve 1,000 drinks', stat: 'drinks', target: 1000, cash: 3000, xp: 250 },
+  { id: 'happy500', text: 'Send 500 guests home happy', stat: 'happyGuests', target: 500, cash: 3000, xp: 250 },
+  { id: 'buy100', text: 'Buy 100 things for your club', stat: 'bought', target: 100, cash: 3000, xp: 250 },
+  { id: 'level20', text: 'Reach level 20', stat: 'level', target: 20, cash: 5000, xp: 0 },
+  { id: 'celebs15', text: 'Have 15 celebrity visits', stat: 'celebs', target: 15, cash: 5000, xp: 400 },
+  { id: 'rating5', text: 'Earn a 5-star club rating', stat: 'rating', target: 5, cash: 6000, xp: 500 },
+  { id: 'cap32', text: 'Get popular enough to fit 32 guests', stat: 'capacity', target: 32, cash: 6000, xp: 500 },
+  { id: 'parties30', text: 'Throw 30 parties', stat: 'parties', target: 30, cash: 7000, xp: 600 },
+  { id: 'level30', text: 'Reach level 30', stat: 'level', target: 30, cash: 10000, xp: 0 },
+  { id: 'dance25', text: 'Get 25 guests dancing at once', stat: 'dancersAtOnce', target: 25, cash: 10000, xp: 800 },
+  { id: 'drinks5000', text: 'Serve 5,000 drinks', stat: 'drinks', target: 5000, cash: 12000, xp: 1000 },
+  { id: 'level40', text: 'Reach level 40', stat: 'level', target: 40, cash: 20000, xp: 0 },
+  { id: 'celebs50', text: 'Have 50 celebrity visits', stat: 'celebs', target: 50, cash: 20000, xp: 1500 },
+  { id: 'happy2500', text: 'Send 2,500 guests home happy', stat: 'happyGuests', target: 2500, cash: 25000, xp: 1500 },
+  { id: 'level50', text: 'Reach level 50', stat: 'level', target: 50, cash: 40000, xp: 0 },
 ];
 
 // Bouncers (security.js): the club starts with one; levels lets you hire
@@ -569,6 +590,33 @@ export const SECURITY = {
 // (the first firstVisitMs after the game opens), joining the line outside. `fame` is their stars (1-5); `character`
 // is their look (a patron sheet). Celebrities tip 1 + tipPerFame x fame
 // times as much and bring fansPerFame x fame extra fans leaving happy.
+// Staff and celebrities in their own looks (looks.js): the drawn guy
+// recoloured. cloth is the suit; people are faces (skin, and a hair ramp
+// from shadow to highlight; null leaves them as drawn) a job's staff take
+// turns with; wears is drawn on top.
+const HAIR = {
+  black: [[14, 12, 14], [40, 36, 40], [92, 88, 96]], brown: [[30, 18, 12], [70, 44, 28], [130, 92, 64]],
+  chestnut: [[54, 32, 18], [120, 78, 44], [190, 140, 96]], ginger: [[60, 20, 12], [140, 58, 30], [210, 120, 80]],
+  blond: [[96, 66, 30], [190, 146, 84], [246, 222, 166]], silver: [[84, 84, 94], [160, 162, 174], [232, 234, 242]],
+  blue: [[10, 24, 70], [30, 80, 190], [120, 190, 255]],
+};
+export const LOOKS = {
+  people: [
+    { skin: null, hair: HAIR.brown }, { skin: [128, 82, 54], hair: HAIR.black }, { skin: [255, 224, 200], hair: HAIR.ginger },
+    { skin: [208, 152, 108], hair: HAIR.black }, { skin: [236, 190, 152], hair: HAIR.blond }, { skin: [170, 112, 74], hair: HAIR.brown },
+  ],
+  bartender: { cloth: [132, 26, 50], people: [0, 1, 2, 3, 4, 5] },
+  dj: { cloth: [104, 52, 176], skin: null, hair: HAIR.black, wears: ['headphones'] },
+  bouncer: { cloth: [34, 36, 44], people: [3, 1, 4, 5], wears: ['shades'] },
+  celebs: {
+    rico: { cloth: [226, 172, 56], skin: [208, 152, 108], hair: HAIR.black, wears: ['shades'] },
+    max: { cloth: [40, 120, 220], skin: [255, 224, 200], hair: HAIR.blond },
+    kai: { cloth: [214, 60, 36], skin: [128, 82, 54], hair: HAIR.black, wears: ['headphones'] },
+    leo: { cloth: [226, 90, 160], skin: [236, 190, 152], hair: HAIR.chestnut },
+    tony: { cloth: [36, 130, 92], skin: [236, 190, 152], hair: HAIR.silver, wears: ['shades'] },
+    jett: { cloth: [250, 250, 255], skin: [170, 112, 74], hair: HAIR.blue },
+  },
+};
 export const CELEBRITIES = [
   { key: 'rico', name: 'Rico Diamond', level: 8, fame: 1, character: 1 },
   { key: 'max', name: 'Max Volt', level: 13, fame: 1, character: 7 },

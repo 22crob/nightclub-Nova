@@ -205,7 +205,10 @@ export class CelebritiesMixin {
   }
 
   // A celebrity's face, cut from their sheet like the guest card's.
-  celebPortrait(el, character) {
+  celebPortrait(el, celeb) {
+    const { character } = celeb;
+    const face = this.lookPicture(`celeb:${celeb.key}`, true); // in their own colours (looks.js)
+    if (face) { el.classList.add('celebFace'); el.style.backgroundImage = `url(${face})`; return; }
     if (this.everyoneLook() !== undefined) { this.setPortrait(el, this.everyoneLook()); return; }
     const url = PATRON_SHEETS[character];
     if (!el || !url) return;
@@ -249,7 +252,7 @@ export class CelebritiesMixin {
       const { slot, button, icon, cost: strip } = this.makeCard(c.name, `${fameStars(c.fame)} fame. ${status === 'locked' ? '' : `${about} `}${what}`, null);
       slot.classList.add('celebSlot', status);
       slot.dataset.celeb = c.key;
-      this.celebPortrait(icon, c.character);
+      this.celebPortrait(icon, c);
       const name = document.createElement('div');
       name.className = 'celebName';
       name.textContent = c.name;

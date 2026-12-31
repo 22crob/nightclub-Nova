@@ -978,7 +978,10 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   #infoCard { left: 50%; transform: translateX(-50%); top: auto; bottom: calc(126px + env(safe-area-inset-bottom, 0px)); width: min(300px, calc(100vw - 24px)); }
   /* Tall dialogs (the party list) scroll inside instead of running off the top. */
   .overlay { padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(10px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
-  .overlay .summaryCard, .overlay .levelCard { max-height: 100%; overflow-y: auto; }
+  /* The overlay scrolls, not the card: a scrolling card cut off the star and the gift sticking out of its top. */
+  .overlay { overflow-y: auto; }
+  .overlay .summaryCard, .overlay .levelCard { margin: auto; flex: none; }
+  .overlay:has(.levelCard, .dailyCard) { padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
   #testModeTag { z-index: 9; }
 }
 
@@ -1492,7 +1495,7 @@ body.kick #navBar .navPad > .uiArt { transform: none; }
 .partyRow.blocked:hover { background: var(--nc-well); box-shadow: var(--nc-well-edge); }
 .partyBlurb, .goalMeta, #tutorialCount, .dayXp { color: #cfe3ff; }
 .unlockName { margin: 4px -4px 0; border-radius: 0 0 6px 6px; background: #0b1430; text-shadow: none; }
-.unlockPic { border-radius: 4px; background: radial-gradient(circle at 50% 40%, #2a5aa8 0%, #0b1a3c 80%); }
+.unlockPic { border-radius: 4px; background: radial-gradient(circle at 50% 40%, #2a5aa8 0%, #0b1a3c 80%) center / contain no-repeat; } /* the whole picture: without the size only its corner showed */
 .unlockPic[style*="background-image"] { background-color: #12305e; }
 .dayTile { opacity: 0.85; }
 .dayTile.today { opacity: 1; background: linear-gradient(180deg, #8fd8ff, #3aa0f0 50%, #1a6fd0); box-shadow: 0 0 0 2px #fff, 0 0 14px #7af2ff; }
@@ -1619,3 +1622,13 @@ body.kick #navBar .navPad > .uiArt { transform: none; }
     linear-gradient(90deg, #0d1c44, #2a4f9a 35%, #16295a 65%, #0b1430) border-box;
 }
 .meterBase { background: linear-gradient(180deg, #2a4f9a, #16295a 60%, #0b1430); }
+
+/* Celebrity cards: the face in the middle, the name over it and small
+   stars on the bottom edge, clear of the face. */
+.celebFace { background-size: contain; background-position: center; background-repeat: no-repeat; }
+.propSlot.celebSlot .icon.celebFace { inset: 12px 0 7px; background-size: contain; }
+#dock[data-mode] .propSlot.celebSlot { width: 92px; }
+#dock .celebName { font-size: 10px; padding: 1px 1px; letter-spacing: -0.02em; background: none; }
+#dock .celebStars { font-size: 8.5px; letter-spacing: 0; bottom: 3px; -webkit-text-stroke-width: 0; }
+#dock .celebLiking { height: 3px; bottom: 1px; }
+.propSlot.celebSlot.locked .icon.celebFace { filter: brightness(0.25) saturate(0.3); }

@@ -44,13 +44,15 @@ export class PlacementMixin {
   stepGuestsOff(rec) {
     if (!rec || !rec.tiles || PROP_TYPES[rec.type].floorStyle || this.isDanceFloorTile?.(rec.tiles[0][0], rec.tiles[0][1])) return;
     const under = new Set(rec.tiles.map(([x, y]) => `${x},${y}`));
+    const reach = this.doorReach();
     for (const p of this.patrons) {
-      if (p.gone || p.sitting || !under.has(`${p.gx},${p.gy}`)) continue;
+      // Someone boxed in by it (no way to the door any more) steps out too.
+      if (p.gone || p.sitting || (!under.has(`${p.gx},${p.gy}`) && reach.has(`${p.gx},${p.gy}`))) continue;
       let best = null;
       let bestD = Infinity;
       for (let x = 0; x < this.gridW; x++) {
         for (let y = 0; y < this.gridH; y++) {
-          if (this.isBlockingProp(x, y) || this.patronTileOccupied(x, y)) continue;
+          if (!reach.has(`${x},${y}`) || this.patronTileOccupied(x, y)) continue;
           const d = Math.abs(x - p.gx) + Math.abs(y - p.gy);
           if (d < bestD) { bestD = d; best = [x, y]; }
         }
@@ -79,9 +81,34 @@ export class PlacementMixin {
     return fits && (!solid || this.doorStaysOpen(tiles));
   }
 
+  // The tiles that can be walked to from the door ("gx,gy" keys), worked
+  // out again only when furniture (doorReachTiles is cleared wherever
+  // `placed` changes) or the room does.
+  doorReach() {
+    const { gx, gy } = this.doorTile();
+    const key = `${this.gridW}x${this.gridH}:${gx},${gy}:${Object.keys(this.placed).length}`;
+    if (this.doorReachTiles && this.doorReachKey === key) return this.doorReachTiles;
+    const seen = new Set([`${gx},${gy}`]);
+    const queue = [[gx, gy]];
+    while (queue.length) {
+      const [x, y] = queue.pop();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [nx, ny] = [x + dx, y + dy];
+        const k = `${nx},${ny}`;
+        if (seen.has(k) || !this.inGrid(nx, ny) || this.isBlockingProp(nx, ny)) continue;
+        seen.add(k);
+        queue.push([nx, ny]);
+      }
+    }
+    this.doorReachKey = key;
+    this.doorReachTiles = seen;
+    return seen;
+  }
+
   // Would the door still lead into most of the room with `tiles` filled?
   // Stops furniture boxing the doorway into a little pocket nobody can get
-  // out of (guests would stand stuck on the door and the line would stop).
+  // out of (guests would stand stuck on the door and the line would stop),
+  // or walling off a whole bar.
   doorStaysOpen(tiles) {
     const blocked = new Set(tiles.map(([x, y]) => `${x},${y}`));
     const open = (x, y) => this.inGrid(x, y) && !blocked.has(`${x},${y}`) && !this.isBlockingProp(x, y);
@@ -97,7 +124,14 @@ export class PlacementMixin {
         if (!seen.has(k) && open(x + dx, y + dy)) { seen.add(k); queue.push([x + dx, y + dy]); }
       }
     }
-    return seen.size >= total * 0.5;
+    if (seen.size < total * 0.5) return false;
+    // Every long bar guests can walk up to now keeps at least one way in,
+    // or nobody could order there again.
+    for (const group of this.barGroups()) {
+      const fronts = group.map((u) => this.barServiceSpot(u)).filter(Boolean);
+      if (fronts.length && !fronts.some(([x, y]) => seen.has(`${x},${y}`))) return false;
+    }
+    return true;
   }
 
   // Screen position at the center of a footprint (the midpoint between
@@ -142,16 +176,19 @@ export class PlacementMixin {
     // Free the old tiles first so the new footprint's validity check
     // doesn't see the prop's own current tiles as "occupied".
     for (const [tx, ty] of placed.tiles) delete this.placed[`${tx},${ty}`];
+    this.doorReachTiles = null;
     if (!this.footprintValid(newTiles, placed.type)) {
       // Can't rotate in place (would overlap something else or fall off
       // the grid) — put the old occupancy back and leave it as-is.
       for (const [tx, ty] of placed.tiles) this.placed[`${tx},${ty}`] = placed;
+      this.doorReachTiles = null;
       return;
     }
 
     placed.facing = newFacing;
     placed.tiles = newTiles;
     for (const [tx, ty] of newTiles) this.placed[`${tx},${ty}`] = placed;
+    this.doorReachTiles = null;
 
     const { sx, sy } = this.footprintCenter(newTiles);
     // The real sprite image swaps to that facing's texture. The fallback
@@ -390,6 +427,7 @@ export class PlacementMixin {
     // The record is stored under every tile a multi-tile prop occupies —
     // free all of them, not just the tile that was clicked.
     for (const [tx, ty] of placed.tiles) delete this.placed[`${tx},${ty}`];
+    this.doorReachTiles = null;
     placed.gameObject.destroy();
     if (placed.frontObject) placed.frontObject.destroy();
     this.detachStaff(placed);

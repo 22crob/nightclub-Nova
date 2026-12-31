@@ -76,7 +76,7 @@ export class VarietyMixin {
     const base = this.varietyBase(character);
     if (!base || Math.random() < VARIETY.plain) return plain;
     this.varietyLive = this.varietyLive || {};
-    const live = Object.keys(this.varietyLive);
+    const live = Object.keys(this.varietyLive).filter((k) => !this.varietyLive[k].look); // not the staff's and celebrities' (looks.js)
     if (live.length >= VARIETY.maxLive) {
       const same = live.filter((k) => this.varietyLive[k].character === character);
       return same.length ? pick(same) : plain;
@@ -85,18 +85,21 @@ export class VarietyMixin {
     return colours ? this.makeRepaint(character, base, colours) : plain;
   }
 
-  makeRepaint(character, base, { skin, cloth, hair }) {
-    this.varietyCount = (this.varietyCount || 0) + 1;
-    const key = `patron_${character}v${this.varietyCount}`;
+  // The look's packed frames (or just `box` of them) in new colours.
+  repaintCanvas(base, { skin, cloth, hair }, box = { x: 0, y: 0, w: base.pixels.width, h: base.pixels.height }) {
     const { pixels, codes, info } = base;
-    const out = new ImageData(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height);
+    const out = new ImageData(box.w, box.h);
     const d = out.data;
+    for (let y = 0; y < box.h; y++) {
+      const from = ((box.y + y) * pixels.width + box.x) * 4;
+      d.set(pixels.data.subarray(from, from + box.w * 4), y * box.w * 4);
+    }
     const ratio = (drawn, now) => drawn.map((v, j) => now[j] / Math.max(v, 5));
     const skinK = skin && ratio(info.skin, skin);
     const clothK = (cloth || []).map((c, i) => c && info.cloth[i] && ratio(info.cloth[i], c));
     const [lo, hi] = info.hair || [0, 255];
-    for (let i = 0; i < codes.length; i++) {
-      const code = codes[i];
+    for (let i = 0; i < box.w * box.h; i++) {
+      const code = codes[(box.y + Math.floor(i / box.w)) * pixels.width + box.x + (i % box.w)];
       if (!code) continue;
       const p = i * 4;
       const k = code === CODE.skin ? skinK : code === CODE.cloth ? clothK[0] : code === CODE.cloth2 ? clothK[1] : null;
@@ -112,6 +115,19 @@ export class VarietyMixin {
     const canvas = document.createElement('canvas');
     canvas.width = out.width; canvas.height = out.height;
     canvas.getContext('2d').putImageData(out, 0, 0);
+    return canvas;
+  }
+
+  // `draw(context, row, x, y)`, if given, adds to every frame (looks.js).
+  makeRepaint(character, base, colours, draw) {
+    this.varietyLive = this.varietyLive || {};
+    this.varietyCount = (this.varietyCount || 0) + 1;
+    const key = `patron_${character}v${this.varietyCount}`;
+    const canvas = this.repaintCanvas(base, colours);
+    if (draw) {
+      const g = canvas.getContext('2d');
+      for (const { row, n, r } of base.rows) for (let k = 0; k < n; k++) draw(g, row, k * base.W, r * base.H);
+    }
     const tex = this.textures.addCanvas(key, canvas);
     const { rows, cols, W, H, meta } = base;
     for (const { n, r } of rows) for (let k = 0; k < n; k++) tex.add(r * cols + k, 0, k * W, r * H, W, H);

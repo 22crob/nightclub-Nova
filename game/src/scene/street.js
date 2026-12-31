@@ -286,7 +286,7 @@ export class StreetMixin {
     if (this.streetBouncer) this.streetBouncer.container.destroy();
     if (this.hasCharacterSprites()) {
       const { sx, sy } = this.gridToScreen(sp.bouncer.gx, sp.bouncer.gy);
-      const container = this.drawPatronCharacterSprite(sx, sy + drop, 1, this.everyoneLook() ?? STREET.bouncerCharacter);
+      const container = this.drawPatronCharacterSprite(sx, sy + drop, 1, this.everyoneLook() ?? STREET.bouncerCharacter, this.lookTexture('bouncer:3'));
       this.streetBouncer = { container, scaleVariance: 1 };
       this.faceToward(this.streetBouncer, sx - 10, sy + 5); // watching the line
       container.setDepth(sp.bouncer.gx + sp.bouncer.gy);
@@ -398,7 +398,7 @@ export class StreetMixin {
     // New arrivals walk up the left sidewalk from the front of the block.
     const start = already ? sp.slot(k) : { gx: sp.leftX, gy: sp.laneEnds[1] };
     const celeb = info && info.celeb ? this.celebDef(info.celeb) : null; // a celebrity has their own look
-    const person = this.makeStreetPerson(start, this.streetQueueLayer, celeb ? celeb.character : undefined, !celeb);
+    const person = this.makeStreetPerson(start, this.streetQueueLayer, celeb ? celeb.character : undefined, celeb ? this.lookTexture(`celeb:${celeb.key}`) : true);
     person.info = info;
     if (info && info.celeb) this.addStarIcon(person.container); // a celebrity in the line
     person.slot = k;

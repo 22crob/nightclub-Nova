@@ -38,6 +38,7 @@ import { SpeakersMixin } from './speakers.js';
 import { SelectionMixin } from './selection.js';
 import { GoalsMixin } from './goals.js';
 import { VarietyMixin } from './variety.js';
+import { LooksMixin } from './looks.js';
 import { MeterMixin } from './meter.js';
 import { ClubNameMixin } from './clubName.js';
 import { DailyMixin } from './daily.js';
@@ -402,7 +403,7 @@ export class ClubScene extends Phaser.Scene {
     this.setupSecurity(); // the guard inside the door
     this.makeReactionTextures(); // happy faces etc. over guests (reactions.js)
     this.registerLightTexture();
-    this.setupBonuses(); // high fives worth $88 (bonuses.js)
+    this.setupBonuses(); // gold $ coins worth $88 (bonuses.js)
     this.setupSpeakers(); // speaker cones bounce to the beat (speakers.js)
     this.setupGoals(); // the goals panel (goals.js)
     this.setupClubName(); // the name and its sign outside; asks for one if there isn't (clubName.js)
@@ -482,7 +483,7 @@ applyMixins(ClubScene, [
   SpeakersMixin,
   SelectionMixin,
   GoalsMixin,
-  VarietyMixin,
+  VarietyMixin, LooksMixin,
   MeterMixin,
   ClubNameMixin,
   DailyMixin,

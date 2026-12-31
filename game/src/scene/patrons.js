@@ -69,7 +69,8 @@ export class PatronsMixin {
     const scaleVariance = 0.95 + Math.random() * 0.1;
     // In their own colours (variety.js): the repaint they wore in the line, or
     // a new one; a celebrity keeps their own look.
-    const repaint = info && info.celeb ? undefined : (info && info.tex) || true;
+    if (info && info.celeb && character === undefined) character = this.everyoneLook(); // celebrities wear the main look, in their own colours
+    const repaint = info && info.celeb ? this.lookTexture(`celeb:${info.celeb}`) : (info && info.tex) || true;
     const container = this.drawPatronSprite(sx, sy, scaleVariance, character, repaint);
     // Patrons share the props' layer and draw order (see setPropDepth()), so
     // they can walk behind a bar or in front of it. Tip popups stay on
@@ -173,7 +174,7 @@ export class PatronsMixin {
   }
 
   // `repaint`: true for a guest in their own new colours, or the key of the
-  // repaint they already wear (variety.js); staff and celebrities leave it out.
+  // repaint they already wear (variety.js), or a job's or celebrity's look (looks.js).
   drawPatronCharacterSprite(sx, sy, scaleVariance, character, repaint) {
     const container = this.add.container(sx, sy);
     const shadow = this.add.ellipse(0, 2 * PROP_SCALE, 30 * PROP_SCALE, 12 * PROP_SCALE, 0x000000, 0.3);
@@ -282,7 +283,7 @@ export class PatronsMixin {
     const now = this.time.now;
     this.tickSecurity(); // arguments and the guard (see security.js)
     this.tickBars(); // bartenders serving, impatient customers (bars.js)
-    this.tickBonuses(); // high fives and fist bumps (bonuses.js)
+    this.tickBonuses(); // gold $ coins (bonuses.js)
     this.samplePartyMood(); // for the party wrap-up (parties.js)
     this.tickGoals(); // most dancers at once, a full club (goals.js)
     for (let i = this.patrons.length - 1; i >= 0; i--) {
@@ -497,6 +498,8 @@ export class PatronsMixin {
       // No route (walled in by furniture): pick somewhere else, or leave
       // from here if heading for the door.
       if (patron.leaving) { this.finalizeDeparture(patron); return; }
+      // Can't get to their place at the bar: give it up for someone who can.
+      if (patron.queue) { this.leaveBarQueue(patron); patron.activity = null; patron.targetGx = undefined; patron.drinkTryAt = this.time.now + 20000; }
       this.pickRoamTarget(patron);
       patron.path = null;
       patron.nextMoveAt = this.time.now + 400;
@@ -511,10 +514,14 @@ export class PatronsMixin {
       }
     }
     // Still blocked: after a few tries, squeeze past them, like people do in
-    // a crowd. Nobody squeezes past someone in a bar line while queueing
-    // themselves, though: the line keeps its order.
+    // a crowd. In a bar line they're slower to: everyone has their own place
+    // in it, so the line keeps its order.
     const blocker = this.patrons.find((p) => p !== patron && !p.leaving && !p.gone && p.gx === step[0] && p.gy === step[1]);
-    const squeezePast = blocker && (patron.waits || 0) >= 3 && !(patron.queue && blocker.queue);
+    // (someone called up to order gets by the ones still waiting: they used
+    // to stand stuck behind them while the bartender had nothing to do).
+    const inLine = patron.queue && blocker && blocker.queue;
+    const calledUp = patron.atSpot && blocker && !blocker.atSpot;
+    const squeezePast = blocker && (patron.waits || 0) >= (inLine && !calledUp ? 10 : 3);
     if (blocker && !squeezePast) {
       patron.nextMoveAt = this.time.now + 300 + Math.random() * 400;
       patron.waits = (patron.waits || 0) + 1;

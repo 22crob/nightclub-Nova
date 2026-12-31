@@ -32,8 +32,10 @@ export class SecurityMixin {
     const [gx, gy] = this.guardPost(index);
     const { sx, sy } = this.gridToScreen(gx, gy);
     const look = this.everyoneLook() ?? BOUNCERS.characters[index] ?? SECURITY.character; // staff wear the main look
-    const container = this.drawPatronCharacterSprite(sx, sy, SECURITY.scale, look);
+    const job = this.freeLook('bouncer');
+    const container = this.drawPatronCharacterSprite(sx, sy, SECURITY.scale, look, this.lookTexture(job));
     container.staffCharacter = look;
+    if (container.patronTex !== `patron_${container.patronCharacter}`) container.lookName = job;
     this.propLayer.add(container);
     const g = { gx, gy, container, scaleVariance: SECURITY.scale, moving: false, path: null, index, name: this.staffNameFor(`guard:${index}`) };
     this.guards.push(g);

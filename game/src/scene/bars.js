@@ -19,9 +19,12 @@ import { randRange } from '../util.js';
 export class BarsMixin {
   // --- Spots and lines --------------------------------------------------------
 
-  // The service spot in front of a bar unit's counter, or null if blocked.
+  // The service spot in front of a bar unit's counter, or null if it's
+  // blocked or furniture walls it off from the door. (A guest called up to
+  // a spot they couldn't reach used to hold it, and the bartender, for good.)
   barServiceSpot(unit) {
-    return this.barQueueTiles(unit)[0] || null;
+    const spot = this.barQueueTiles(unit)[0];
+    return spot && this.doorReach().has(`${spot[0]},${spot[1]}`) ? spot : null;
   }
 
   // Where waiting customers stand: rows behind the service spots, nearest
@@ -29,8 +32,9 @@ export class BarsMixin {
   barWaitTiles(group) {
     const tiles = [];
     const columns = group.map((u) => this.barQueueTiles(u));
+    const reach = this.doorReach();
     for (let row = 1; row < BAR_QUEUE_LENGTH; row++) {
-      for (const col of columns) if (col[row]) tiles.push(col[row]);
+      for (const col of columns) if (col[row] && reach.has(`${col[row][0]},${col[row][1]}`)) tiles.push(col[row]);
     }
     return tiles;
   }
@@ -220,6 +224,7 @@ export class BarsMixin {
       for (const group of this.workedBars()) {
         const customers = this.barGroupQueue(group[0]).length;
         const spots = group.filter((u) => this.barServiceSpot(u)).length;
+        if (!spots) continue; // walled off: nobody can order here
         room = (room || 0) + Math.max(0, spots + this.barWaitTiles(group).length - customers);
       }
     }
@@ -314,8 +319,17 @@ export class BarsMixin {
         const free = group.filter((u) => !taken(u, b)).sort((x, y) => Math.abs(group.indexOf(x) - at) - Math.abs(group.indexOf(y) - at))[0];
         if (free) this.bartenderWalk(b, free, group, () => {});
       }
+      if (!group.some((u) => this.barServiceSpot(u))) this.warnBlockedBar(staff[0]);
       this.checkBarPatience(group);
     }
+  }
+
+  // Nobody can walk up to this bar: its bartender says so now and then.
+  warnBlockedBar(b) {
+    const now = this.time.now;
+    if (!b || now < (b.blockedWarnAt || 0)) return;
+    b.blockedWarnAt = now + BAR.blockedWarnMs;
+    this.staffSay(b, "Nobody can get to my bar! Clear a path to the front of it.");
   }
 
   // A bartender claims a customer's spot, walks along the bar to it, then
@@ -378,7 +392,7 @@ export class BarsMixin {
     if (!sprite) return;
     const front = dir[0] > 0 || dir[1] > 0;
     c.scaleX = dir[0] !== 0 ? -1 : 1;
-    sprite.play(`patron_${c.staffCharacter}_${clip}_${front ? 'front' : 'back'}`, true);
+    sprite.play(`${c.staffTex}_${clip}_${front ? 'front' : 'back'}`, true);
   }
 
   // Lets go of a bartender's order (served, or the customer left).

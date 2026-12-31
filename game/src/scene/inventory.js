@@ -186,7 +186,7 @@ export class InventoryMixin {
       slot.classList.add('emptySlot');
       icon.dataset.icon = 'artStorage';
       fillIcons(slot);
-      cost.textContent = '';
+      cost.textContent = 'Nothing put away yet';
       el.appendChild(slot);
       return;
     }

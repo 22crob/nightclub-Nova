@@ -14,6 +14,7 @@
 import { GOALS } from '../config.js';
 import { SFX } from '../sfx.js';
 import { hideTip } from '../tooltips.js';
+import { formatMoney } from '../util.js';
 
 export class GoalsMixin {
   // How far along a goal is right now.
@@ -89,7 +90,7 @@ export class GoalsMixin {
     this.fans += goal.xp;
     this.noteIncome('goals', goal.cash);
     SFX.trophy();
-    this.showToast(`🎯 Goal claimed: +$${goal.cash}${goal.xp ? ` +${goal.xp} XP` : ''}`, 3500);
+    this.showToast(`🎯 Goal claimed: +${formatMoney(goal.cash)}${goal.xp ? ` +${goal.xp} XP` : ''}`, 3500);
     this.updateUI();
     this.saveGame();
   }
@@ -119,8 +120,8 @@ export class GoalsMixin {
         <div class="goalMeta"><span class="goalCount"></span><span class="goalReward"></span></div>`;
       row.querySelector('.goalText').textContent = goal.text;
       row.querySelector('.goalFill').style.width = `${(have / goal.target) * 100}%`;
-      row.querySelector('.goalCount').textContent = `${have}/${goal.target}`;
-      row.querySelector('.goalReward').textContent = `$${goal.cash}${goal.xp ? ` · ${goal.xp} XP` : ''}`;
+      row.querySelector('.goalCount').textContent = `${have.toLocaleString('en-US')}/${goal.target.toLocaleString('en-US')}`;
+      row.querySelector('.goalReward').textContent = `${formatMoney(goal.cash)}${goal.xp ? ` · ${goal.xp} XP` : ''}`;
       if (this.goalReady(goal)) {
         row.classList.add('ready');
         const claim = document.createElement('div');

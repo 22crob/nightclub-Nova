@@ -46,7 +46,7 @@ export class BonusesMixin {
     make('bonus_tip', () => {});
   }
 
-  // Runs with the patron tick: offers a high five now and then, and lets
+  // Runs with the patron tick: offers a coin now and then, and lets
   // unclaimed badges fade away.
   tickBonuses() {
     const now = this.time.now;
@@ -129,7 +129,7 @@ export class BonusesMixin {
     return true;
   }
 
-  // Takes a badge away (fading if it ran out); after a high five, the next
+  // Takes a badge away (fading if it ran out); after a coin, the next
   // one is a while off.
   removeBonus(b, fade) {
     const i = (this.bonuses || []).indexOf(b);

@@ -117,7 +117,7 @@ export class HudMixin {
       out.push({ name: '+1 Bouncer', kind: 'You can hire one more bouncer to keep troublemakers out (Staff)', art: 'catStaff' });
     }
     for (const celeb of CELEBRITIES) {
-      if (celeb.level === level) out.push({ name: celeb.name, kind: `New celebrity (${'★'.repeat(celeb.fame)}): invite them from VIP`, portrait: celeb.character });
+      if (celeb.level === level) out.push({ name: celeb.name, kind: `New celebrity (${'★'.repeat(celeb.fame)}): invite them from VIP`, portrait: celeb });
     }
     for (const limit of EXPANSION.limits) {
       if (limit.level === level && level > 1) out.push({ name: `Walls up to ${limit.size} tiles`, kind: 'Expand your club a row at a time (Edit, Expand)', art: 'tabExpand' });
