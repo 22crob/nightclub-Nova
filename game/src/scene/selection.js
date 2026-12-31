@@ -5,7 +5,6 @@
 // outline glow round its exact shape (every layer of a bar, all of a
 // three-tile booth). Clicking furniture selects the whole piece and outlines
 // its full floor footprint; the Edit tools act on whatever was clicked.
-// Bonus badges (bonuses.js) are checked before any of this.
 // Mixed into ClubScene (see ClubScene.js); `this` is the scene.
 import { PROP_TYPES } from '../catalog.js';
 import { HOVER, TOUCH } from '../config.js';
@@ -92,7 +91,7 @@ export class SelectionMixin {
 
   // Called as the pointer moves: glows whatever is under it.
   updateHoverObject(pointer) {
-    if (this.selectedProp || this.bonusAt(pointer.x, pointer.y)) { this.setHovered(null); return; }
+    if (this.selectedProp) { this.setHovered(null); return; }
     this.setHovered(this.objectAt(pointer.x, pointer.y));
     if (this.dockTab === 'edit') this.drawSelectionFootprint(); // floor tiles follow the cursor
   }

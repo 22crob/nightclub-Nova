@@ -150,7 +150,7 @@ export class PartiesMixin {
       ['⭐', 'Celebrities', celebs.length ? celebs.join(', ') : 'None this time'],
       ['🍹', 'Drinks served', `${stats.drinks}`],
       ['💵', 'Drink revenue', `$${Math.round(stats.drinkRevenue)}`],
-      ['✋', 'Bonuses collected', `${stats.bonuses}${stats.bonusCash ? ` ($${stats.bonusCash})` : ''}`],
+      ['💵', 'Big tips', `${stats.bonuses}${stats.bonusCash ? ` ($${stats.bonusCash})` : ''}`],
       [face || '🙂', 'Average happiness', happiness === null ? '-' : `${happiness}%`],
       ['💢', 'Fights / ejections', `${stats.fights} / ${stats.ejections}`],
       ['⭐', 'XP earned', `+${fans}`],

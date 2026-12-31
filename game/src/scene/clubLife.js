@@ -110,8 +110,7 @@ export class ClubLifeMixin {
   }
 
   lifeCrowd() {
-    const coin = new Set((this.bonuses || []).map((b) => b.patron)); // a big $ coin over someone would hide the scene
-    return this.patrons.filter((p) => !coin.has(p) && this.canJoinScene(p));
+    return this.patrons.filter((p) => this.canJoinScene(p));
   }
 
   nearestCrowd(x, y, n, not = []) {

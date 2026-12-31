@@ -368,7 +368,7 @@ export class GuestsMixin {
 
   // Wires up the card (see index.html) and its refresh.
   // While building or editing (Build, Edit, Expand, Inventory open, or
-  // something in hand) the guests and their bonus badges step out of sight
+  // something in hand) the guests step out of sight
   // so the club can be furnished in peace; they pop back when the panel
   // closes (the owner asked for this). They keep doing what they were doing.
   editingClub() {
@@ -383,7 +383,6 @@ export class GuestsMixin {
       if (p.container.visible === hide) p.container.setVisible(!hide);
     }
     for (const o of this.lifeScene?.objects || []) if (o.active && o.type !== 'Sprite' && o.visible === hide && !o.blownOut) o.setVisible(!hide); // a cake, the phones (clubLife.js)
-    for (const b of this.bonuses || []) if (b.holder && b.holder.visible === hide) b.holder.setVisible(!hide);
     this.guestsHidden = hide;
   }
 

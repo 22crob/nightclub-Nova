@@ -284,7 +284,7 @@ export class PatronsMixin {
     const now = this.time.now;
     this.tickSecurity(); // arguments and the guard (see security.js)
     this.tickBars(); // bartenders serving, impatient customers (bars.js)
-    this.tickBonuses(); // gold $ coins (bonuses.js)
+    this.tickBonuses(); // big tips (bonuses.js)
     this.samplePartyMood(); // for the party wrap-up (parties.js)
     this.tickGoals(); // most dancers at once, a full club (goals.js)
     for (let i = this.patrons.length - 1; i >= 0; i--) {
@@ -691,7 +691,7 @@ export class PatronsMixin {
     this.fans += 0.3;
     SFX.tip();
     this.updateUI();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, `$${amount}`);
+    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y);
   }
 
   // The cover charge, once, as a guest comes in.
@@ -701,7 +701,7 @@ export class PatronsMixin {
     this.noteIncome('cover', amount);
     patron.spent = (patron.spent || 0) + amount;
     this.updateUI();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, `$${amount} Cover`, false);
+    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, false);
   }
 
   // Sends a patron walking back to the door tile, on foot, tile by tile,

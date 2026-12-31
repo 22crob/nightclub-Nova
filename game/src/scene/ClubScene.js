@@ -226,8 +226,6 @@ export class ClubScene extends Phaser.Scene {
         this.layFloorTile();
         return;
       }
-      // A bonus badge under the pointer takes the click (see pointerup).
-      if (this.bonusAt(p.x, p.y, p.wasTouch)) { dragStart = null; return; }
       dragStart = { x: p.x, y: p.y, wx: this.world.x, wy: this.world.y };
     });
 
@@ -268,9 +266,6 @@ export class ClubScene extends Phaser.Scene {
       dragStart = null;
       this.isDragging = false;
       if (wasDragging) return;
-      // A bonus badge comes first: collecting it never opens a card or
-      // places, moves or sells anything underneath.
-      if (p.button === 0 && this.clickBonus(p)) return;
       // On a phone, a tap with something in hand hops it there; the ✓ buys it (touchPlace.js).
       if (p.wasTouch && this.touchPlacing()) {
         const at = this.tileAtScreen(p.x, p.y);
@@ -405,7 +400,6 @@ export class ClubScene extends Phaser.Scene {
     this.setupSecurity(); // the guard inside the door
     this.makeReactionTextures(); // happy faces etc. over guests (reactions.js)
     this.registerLightTexture();
-    this.setupBonuses(); // gold $ coins worth $88 (bonuses.js)
     this.setupSpeakers(); // speaker cones bounce to the beat (speakers.js)
     this.setupGoals(); // the goals panel (goals.js)
     this.setupClubName(); // the name and its sign outside; asks for one if there isn't (clubName.js)

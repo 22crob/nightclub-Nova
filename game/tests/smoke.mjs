@@ -871,12 +871,11 @@ const speakers = await page.evaluate(() => {
 });
 check('speaker cones bump to the beat (and hide when the speaker faces away)', speakers.cones === 3 && speakers.bump && speakers.backHidden && speakers.gone, JSON.stringify(speakers));
 
-// Bonuses: a happy guest now and then holds up a high five or fist bump.
-// Clicking it collects $88 (and opens no card); left alone it fades.
-const bonusSetup = await page.evaluate(() => {
+// Big tips: a happy guest now and then hands over $88, straight into the
+// cash, with a little $ that pops up and fades (no coin to click).
+const bonus = await page.evaluate(() => {
   const s = window.__clubNova.scene.getScene('club');
   const out = {};
-  for (const b of [...(s.bonuses || [])]) s.removeBonus(b, false);
   const cap = s.patronCapacity;
   s.patronCapacity = () => 99;
   const door = s.doorTile();
@@ -884,45 +883,33 @@ const bonusSetup = await page.evaluate(() => {
   s.trySpawnPatron();
   s.patronCapacity = cap;
   const happy = s.patrons[s.patrons.length - 1];
-  [happy.gx, happy.gy] = [5, 5];
-  const spot = s.gridToScreen(5, 5);
-  happy.container.setPosition(spot.sx, spot.sy);
+  const others = s.patrons;
+  const signs = [];
+  const float = s.floatMoney;
+  s.floatMoney = (...a) => { const t = float.apply(s, a); signs.push(t.text); return t; };
+  s.patrons = [happy];
+  happy.mood = 20;
+  s.nextBonusAt = s.time.now - 1;
+  let cash = s.cash;
+  s.tickBonuses();
+  out.notUnhappy = s.cash === cash;
   happy.mood = 95;
   s.nextBonusAt = s.time.now - 1;
-  const others = s.patrons;
-  s.patrons = [happy];
+  cash = s.cash;
+  const spent = happy.spent || 0;
   s.tickBonuses();
+  out.paid = s.cash - cash;
+  out.spent = happy.spent - spent;
+  out.notAgain = s.nextBonusAt > s.time.now + 20000;
+  s.tickBonuses();
+  out.once = s.cash - cash === 88;
   s.patrons = others;
-  s.followBonus();
-  const bonus0 = s.bonuses[0];
-  out.offered = !!bonus0 && bonus0.patron === happy && bonus0.kind === 'cash';
-  const h = bonus0.holder;
-  out.at = { x: s.world.x + h.x * s.world.scaleX, y: s.world.y + h.y * s.world.scaleY };
-  out.cash = s.cash;
-  happy.moving = true; // stay put while we click
-  s.tweens.killTweensOf(happy.container);
+  s.floatMoney = float;
+  out.signs = signs.join();
   return out;
 });
-await page.mouse.click(bonusSetup.at.x, bonusSetup.at.y);
-const bonus = await page.evaluate((setup) => {
-  const s = window.__clubNova.scene.getScene('club');
-  const out = { ...setup };
-  out.paid = s.cash - setup.cash;
-  out.noCard = !document.getElementById('infoCard').classList.contains('open');
-  out.gone = s.bonuses.length === 0 && s.nextBonusAt > s.time.now + 20000;
-  // One left alone fades after about 8 seconds.
-  const p = s.patrons.find((q) => !q.leaving && !q.gone);
-  p.mood = 95;
-  const b2 = s.offerBonus(p);
-  out.life = Math.round((b2.expiresAt - s.time.now) / 1000);
-  b2.expiresAt = s.time.now - 1;
-  s.tickBonuses();
-  out.expired = s.bonuses.length === 0;
-  s.patrons.forEach((q) => { q.moving = false; });
-  return out;
-}, bonusSetup);
-check('a happy guest holds up a gold coin; clicking it pays $88 and opens no card', bonus.offered && bonus.paid === 88 && bonus.noCard && bonus.gone, JSON.stringify(bonus));
-check('an unclaimed bonus fades after about 8 seconds', bonus.life === 8 && bonus.expired, JSON.stringify(bonus));
+check('now and then a happy guest leaves a big tip: $88 straight into the cash, with a $ over them', bonus.notUnhappy && bonus.paid === 88 && bonus.spent === 88 && bonus.notAgain && bonus.once && bonus.signs === '$', JSON.stringify(bonus));
+
 
 // Hovering and selecting: what's drawn under the cursor, pixel for pixel.
 // Hovering a three-tile booth anywhere glows the whole booth; clicking it
@@ -1213,19 +1200,12 @@ const admire = await page.evaluate(() => {
   [p.gx, p.gy] = t;
   s.arriveForActivity(p);
   out.looks = Math.round((p.activity.until - s.time.now) / 1000) === 3;
-  const n0 = (s.bonuses || []).length;
+  const cash0 = s.cash;
   s.tickActivity(p);
-  out.notYet = (s.bonuses || []).length === n0;
+  out.notYet = s.cash === cash0;
   p.activity.until = s.time.now - 1;
   s.tickActivity(p);
-  const tip = (s.bonuses || []).find((b) => b.patron === p && b.kind === 'tip');
-  out.tip = !!tip && tip.amount >= 5;
-  // Clicking the coin pays the tip.
-  const cash0 = s.cash;
-  s.followBonus();
-  const sx = s.world.x + tip.holder.x * s.world.scaleX;
-  const sy = s.world.y + tip.holder.y * s.world.scaleY;
-  out.paid = s.clickBonus({ x: sx, y: sy }) && s.cash - cash0 === tip.amount;
+  out.tip = s.cash - cash0 >= 5; // straight into the cash
   // Not again for this decoration for a while.
   let again = false;
   for (let i = 0; i < 30; i++) { const spot = s.admireSpot(p); if (spot && spot.rec === rec) again = true; }
@@ -1234,7 +1214,7 @@ const admire = await page.evaluate(() => {
   s.removeProp(rec);
   return out;
 });
-check('a guest admires a decoration for ~3 s, then WOW!/OUU! with a tip to click, and not again soon', admire.going && admire.besideIt && admire.looks && admire.notYet && admire.tip && admire.paid && admire.cooldown, JSON.stringify(admire));
+check('a guest admires a decoration for ~3 s, then WOW!/OUU! and a tip, and not again soon', admire.going && admire.besideIt && admire.looks && admire.notYet && admire.tip && admire.cooldown, JSON.stringify(admire));
 
 // Nobody hangs about at the ends of a bar, and wanderers pick quiet spots.
 const spread = await page.evaluate(() => {
@@ -2197,7 +2177,7 @@ check('during the party tips are higher, with a timer banner', party.tips > 1 &&
 check('celebrities wear a star and tip big', party.celeb, JSON.stringify(party));
 check('one party at a time; at the end its guests drift home over a minute and it earns fans', party.second === false && party.ended && party.drift && party.fans, JSON.stringify(party));
 check('a party ends with a wrap-up of what happened during it, and closing it carries on', !!party.summary && party.summaryClosed
-  && ['Guests admitted', 'Celebrities', 'Drinks served', 'Drink revenue', 'Bonuses collected', 'Average happiness', 'Fights / ejections'].every((l) => party.summary.some((r) => r.startsWith(l + '=')))
+  && ['Guests admitted', 'Celebrities', 'Drinks served', 'Drink revenue', 'Big tips', 'Average happiness', 'Fights / ejections'].every((l) => party.summary.some((r) => r.startsWith(l + '=')))
   && party.summary.some((r) => r.startsWith('Celebrities=Jett Starr')) && party.summary.some((r) => /^Guests admitted=[1-9]/.test(r)), JSON.stringify(party.summary));
 
 // Guest visits: 4-8 minutes, each guest a type with their own tastes,
@@ -2778,20 +2758,20 @@ const meter = await page.evaluate(() => {
 check('the stock meter is full when stocked and drops with each drink served (no red glow when low)', meter.full === '100.0%' && meter.priced && meter.oneLess && meter.noRed && meter.noZoom, JSON.stringify(meter));
 check('clicking the stock meter restocks the bars, the liquid rising back to the top', meter.refilling && meter.restocked && meter.paid, JSON.stringify(meter));
 
-// Money pops up over guests in big outlined letters; while a boost
-// multiplies tips, "+1.5x Tip!" rides above the amount.
+// Money made shows as a $ over the guest that fades away, with no number;
+// two of them while a boost multiplies tips.
 const moneyPop = await page.evaluate(() => {
   const s = window.__clubNova.scene.getScene('club');
-  const plain = s.floatMoney(100, 100, '$5');
+  const plain = s.floatMoney(100, 100);
   const until = s.boostUntil;
   s.boostUntil = s.time.now + 30000;
-  const boosted = s.floatMoney(100, 100, '$9');
-  const cover = s.floatMoney(100, 100, '$5 Cover', false);
+  const boosted = s.floatMoney(100, 100);
+  const cover = s.floatMoney(100, 100, false);
   s.boostUntil = until;
-  const texts = (h) => h.list.map((t) => t.text);
-  return { plain: texts(plain), boosted: texts(boosted), cover: texts(cover), big: parseInt(plain.list[0].style.fontSize, 10) };
+  const fades = s.tweens.getTweensOf(plain).some((t) => t.data.some((d) => d.key === 'alpha' && d.getEndValue !== undefined));
+  return { plain: plain.text, boosted: boosted.text, cover: cover.text, fades };
 });
-check('money pops up big over guests, with "+1.5x Tip!" while tips are boosted (not on the cover charge)', moneyPop.plain.join() === '$5' && moneyPop.boosted.join() === '$9,+1.5x Tip!' && moneyPop.cover.join() === '$5 Cover' && moneyPop.big >= 20, JSON.stringify(moneyPop));
+check('money made shows as a fading $ over the guest, $$ while tips are boosted (not on the cover charge)', moneyPop.plain === '$' && moneyPop.boosted === '$$' && moneyPop.cover === '$' && moneyPop.fades, JSON.stringify(moneyPop));
 
 // Holding something to place always shows it where the pointer is, with the
 // tiles it takes: green where it fits, red (and the picture tinted red)
@@ -3506,8 +3486,7 @@ const noStockCard = await page.evaluate(() => {
 });
 check('the Staff panel has no restock card or drink menu card (restocking is the drink meter)', noStockCard.n === 0 && noStockCard.menu === 0, JSON.stringify(noStockCard));
 
-// Phones: on a touch screen a tap on a guest opens their card, a tap
-// collects a gold coin (a little off the badge still counts), two fingers
+// Phones: on a touch screen a tap on a guest opens their card, two fingers
 // pinch to zoom, and the HUD's top panels don't overlap.
 {
   const phone = await browser.newContext({ ...devices['iPhone 13'] });
@@ -3537,15 +3516,6 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
   await tp.waitForTimeout(300);
   const card = await tp.evaluate(() => document.getElementById('infoCard').classList.contains('open'));
   await tp.evaluate(() => document.getElementById('infoCard').classList.remove('open'));
-  const bonus = await tp.evaluate(() => {
-    const s = window.__clubNova.scene.getScene('club');
-    s.offerBonus(s.patrons[s.patrons.length - 1]);
-    const b = s.bonuses[s.bonuses.length - 1];
-    return { x: s.world.x + b.holder.x * s.world.scaleX, y: s.world.y + b.holder.y * s.world.scaleY, cash: s.cash, amount: b.amount };
-  });
-  await tp.touchscreen.tap(bonus.x + 4, bonus.y + 6);
-  await tp.waitForTimeout(300);
-  const paid = await tp.evaluate(() => window.__clubNova.scene.getScene('club').cash) - bonus.cash;
   const cdp = await phone.newCDPSession(tp);
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   const zoom = () => tp.evaluate(() => window.__clubNova.scene.getScene('club').world.scaleX);
@@ -3568,7 +3538,7 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
   const sharp = await tp.evaluate(() => { const s = window.__clubNova.scene.getScene('club'); const c = s.game.canvas; return { dpr: window.devicePixelRatio, dots: c.width / c.getBoundingClientRect().width, cam: s.cameras.main.zoom }; });
   check('on a sharp phone screen the game draws at 2 dots per pixel, not stretched', sharp.dots === 2 && sharp.cam === 2, JSON.stringify(sharp));
   check('on a phone, tapping a guest opens their card', card);
-  check('on a phone, tapping a gold coin collects it', paid === bonus.amount, `paid ${paid}`);
+
   check('on a phone, two fingers pinch to zoom', z1 > z0 * 1.3, `${z0.toFixed(2)} -> ${z1.toFixed(2)}`);
   // Held upright a phone has its own layout (end of style.css): the player panel and the stats
   // are full-width rows, the tabs spread across the bottom, the action buttons just above them.
@@ -3680,13 +3650,6 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
       if (!free()) { out.free = false; out.why = [...(out.why || []), [name, !!s.blackout, !!s.sceneTiles(), s.patrons.filter((p) => p.container.active && !p.gone).map((p) => [!!p.inScene, !!p.sceneGoal, p.container.patronSprite.y, p.container.patronSprite.angle, p.container.patronSprite.isCropped, p.leaving]).filter((v) => v.slice(0, 5).some(Boolean))]]; }
       step(3000);
     };
-    // Someone holding up a $ coin isn't picked: it would cover the scene.
-    fill();
-    const holder = s.lifeCrowd()[0];
-    const coin = s.offerBonus(holder);
-    out.noCoins = !s.lifeCrowd().includes(holder);
-    s.removeBonus(coin);
-    out.noCoins = out.noCoins && s.lifeCrowd().includes(holder);
     // In its own turn, when nothing's in the way; not while a dialog is open.
     fill();
     const box = document.getElementById('peopleBox');
@@ -3765,7 +3728,7 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
     return { before, diary, odd: JSON.stringify(s.regulars), oddDiary: s.diary.length }; });
   const played = Object.entries(life.scenes).filter(([, v]) => !(v.started && v.secs > 5 && v.secs < 74 && v.cast >= 2)).map(([k]) => k);
   check('club life: a dance circle, birthday, blackout, conga line, love at first sight and a proposal (yes and no) each play to the end by themselves and give everyone back',
-    played.length === 0 && Object.keys(life.scenes).length === 8 && life.free && life.firstNames && life.noCoins && life.waits && life.starts && life.engaged && life.apart && life.kneels.length === 2 && life.kneels.every(Boolean), JSON.stringify({ ...life, saved: undefined }));
+    played.length === 0 && Object.keys(life.scenes).length === 8 && life.free && life.firstNames && life.waits && life.starts && life.engaged && life.apart && life.kneels.length === 2 && life.kneels.every(Boolean), JSON.stringify({ ...life, saved: undefined }));
   check('regulars: a couple goes home, comes back together in the same colours, marries, and is on the guest card and in the book',
     life.home && life.away && life.notYet && life.together && life.sameLook && life.sameName && life.married && life.card && life.book, JSON.stringify({ ...life, saved: undefined }));
   check('regulars and the diary are saved, and a broken save loads safely', kept.before === life.saved && kept.diary > 0 && kept.oddDiary === 0

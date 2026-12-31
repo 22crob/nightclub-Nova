@@ -434,7 +434,7 @@ export class ActivitiesMixin {
     return null;
   }
 
-  // Done looking: WOW! or OUU!, and a tip to click.
+  // Done looking: WOW! or OUU!, and a tip.
   admireReaction(patron, rec) {
     const now = this.time.now;
     patron.admired = patron.admired || new Map();
@@ -452,7 +452,7 @@ export class ActivitiesMixin {
     this.fans += XP.admire;
     const cost = PROP_TYPES[rec.type].cost || 0;
     const tip = Math.round(Math.max(ADMIRE.tipMin, Math.min(ADMIRE.tipMax, cost * ADMIRE.tipPerDollar)));
-    this.offerBonus(patron, 'tip', tip);
+    this.payBonus(patron, 'tip', tip);
   }
 
   // Runs every patron tick: chat bubbles for chatters.

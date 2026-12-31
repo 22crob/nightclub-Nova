@@ -151,7 +151,7 @@ export class CelebritiesMixin {
         this.noteIncome('tips', amount);
         p.spent = (p.spent || 0) + amount;
         SFX.tip();
-        this.floatMoney(p.container.x, p.container.y - PATRON_POPUP_Y, `$${amount}`, false);
+        this.floatMoney(p.container.x, p.container.y - PATRON_POPUP_Y, false);
         this.updateUI();
       });
     }

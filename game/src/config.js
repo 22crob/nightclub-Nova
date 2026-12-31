@@ -479,30 +479,27 @@ export const REACTIONS = {
   danceEveryMs: [9000, 20000], danceEveryBoostMs: [3500, 8000], danceMinMood: 50,
 };
 
-// Clickable guest bonuses (see bonuses.js): a happy guest (mood at least
-// minMood) holds up a gold $ coin about every everyMs; clicking it
-// within lifeMs collects `amount`. size: the coin badge,
-// tipSize: a decoration tip coin, in px.
-export const BONUS = { amount: 88, everyMs: [45000, 75000], lifeMs: 8000, minMood: 70, size: 78, tipSize: 46 };
+// Big tips (see bonuses.js): a happy guest (mood at least minMood) hands
+// over `amount` about every everyMs.
+export const BONUS = { amount: 88, everyMs: [45000, 75000], minMood: 70 };
 
 // Hovering and selecting (see selection.js): the outline glow round
 // whatever's under the cursor (colour, strength), round a selected piece,
 // the room the glow needs, and how opaque a pixel must be to count as hit.
 // Phones and tablets: a tap may move tapSlop px before it counts as a drag;
 // a finger that just misses a guest, the DJ or a piece still picks it if it's
-// within reach px (objectNear() in selection.js); bonus badges take a tap
-// bonusReach times their size from their middle (bonusAt()).
+// within reach px (objectNear() in selection.js).
 // Sharp screens (phones, tablets, most laptops) have 2-3 real dots per CSS
 // pixel; the game draws at up to maxDpr of them so its art isn't stretched
 // and blurry (sharpScreen() in world.js). Capped for phones' speed.
 export const SHARP = { maxDpr: 2 };
-export const TOUCH = { tapSlop: 14, reach: 18, bonusReach: 1.1 };
+export const TOUCH = { tapSlop: 14, reach: 18 };
 
 export const HOVER = { color: 0xffffff, strength: 2.5, selectColor: 0x5dff8a, selectStrength: 4, padding: 10, alphaHit: 40 };
 
 // Admiring decorations (see activities.js): now and then (weight, among the
 // guest's activities) a guest stops by a decoration, looks at it for lookMs,
-// then says WOW! or OUU! and offers a tip to click: tipPerDollar of the
+// then says WOW! or OUU! and leaves a tip: tipPerDollar of the
 // decoration's price, between tipMin and tipMax. The same guest won't tip
 // for the same decoration again within cooldownMs.
 export const ADMIRE = { weight: 1.2, lookMs: 3000, tipPerDollar: 0.08, tipMin: 5, tipMax: 40, cooldownMs: 180000 };
@@ -543,7 +540,7 @@ export const GOALS = [
   { id: 'drinks5', text: 'Serve 5 drinks', stat: 'drinks', target: 5, cash: 40, xp: 10 },
   { id: 'decor1', text: 'Buy a decoration', stat: 'decorBought', target: 1, cash: 30, xp: 5 },
   { id: 'boost1', text: 'Use Bass Boost', stat: 'boosts', target: 1, cash: 40, xp: 10 },
-  { id: 'bonus1', text: 'Click a gold $ coin', stat: 'bonuses', target: 1, cash: 30, xp: 5 },
+  { id: 'bonus1', text: 'Get a big tip', stat: 'bonuses', target: 1, cash: 30, xp: 5 },
   { id: 'rush1', text: 'Start a Drink Rush', stat: 'rushes', target: 1, cash: 40, xp: 10 },
   { id: 'dance4', text: 'Get 4 guests dancing at once', stat: 'dancersAtOnce', target: 4, cash: 60, xp: 15 },
   { id: 'happy10', text: 'Send 10 guests home happy', stat: 'happyGuests', target: 10, cash: 80, xp: 15 },
@@ -553,7 +550,7 @@ export const GOALS = [
   { id: 'level3', text: 'Reach level 3', stat: 'level', target: 3, cash: 150, xp: 0 },
   { id: 'admire3', text: 'Collect 3 tips from guests admiring decorations', stat: 'admired', target: 3, cash: 80, xp: 15 },
   { id: 'buy10', text: 'Buy 10 things for your club', stat: 'bought', target: 10, cash: 120, xp: 25 },
-  { id: 'bonus10', text: 'Click 10 gold $ coins', stat: 'bonuses', target: 10, cash: 150, xp: 25 },
+  { id: 'bonus10', text: 'Get 10 big tips', stat: 'bonuses', target: 10, cash: 150, xp: 25 },
   { id: 'dance8', text: 'Get 8 guests dancing at once', stat: 'dancersAtOnce', target: 8, cash: 150, xp: 30 },
   { id: 'cap12', text: 'Get popular enough to fit 12 guests', stat: 'capacity', target: 12, cash: 200, xp: 30 },
   { id: 'drinks100', text: 'Serve 100 drinks', stat: 'drinks', target: 100, cash: 250, xp: 40 },

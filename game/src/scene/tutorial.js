@@ -18,7 +18,7 @@ const STEPS = [
   { text: 'Tap Build to open the shop.', target: '#navBuild', done: (s) => s.dockTab === 'decor' },
   { text: 'Pick something you like and click the floor to place it. The first one of each thing you buy earns XP!', target: '#shopItems', done: (s) => s.tutorialFlags.placed, next: 'Skip' },
   { text: 'Click a guest to see how they feel, what they like and what they\'ve spent.', done: (s) => s.tutorialFlags.guestCard, next: 'Skip' },
-  { text: 'Happy guests hold up a big gold $ coin now and then. Click it quick for cash!', done: (s) => s.tutorialFlags.bonus, next: 'Got it' },
+  { text: 'A green $ over a guest means they just paid or tipped. It goes straight into your cash, and happy guests tip more!', next: 'Got it' },
   { text: 'Open Staff: hire bartenders and bouncers as you level up. When drinks run low, tap the drink meter on the right to restock.', target: '#navStaff', done: (s) => s.dockTab === 'staff' },
   // Parties unlock at level 5 (the House Party), so a new club hears about them for later.
   { text: (s) => (s.levelInfo().level >= PARTIES[0].unlockLevel

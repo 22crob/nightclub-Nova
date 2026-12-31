@@ -328,7 +328,7 @@ export class StaffMixin {
     this.startDrinking(patron, rec); // they drink it for a while (see activities.js)
     this.popReaction(patron, 'happy', randRange(600, 1300)); // after the price pops up
     SFX.tip();
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, `$${price + tip}`);
+    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y);
     this.updateUI();
     return price;
   }
@@ -384,31 +384,23 @@ export class StaffMixin {
     });
   }
 
-  // Money over a guest's head, like Nightclub City's: a big green amount with
-  // a white outline that pops up and floats away. While a boost or a party
-  // multiplies tips, "+2x Tip!" rides above it (unless `tipped` is false:
-  // the cover charge and bonuses).
-  floatMoney(x, y, text, tipped = true) {
-    const color = MONEY_GREEN;
+  // Money made: a small green $ over the guest that pops up and fades away,
+  // with no number (the owner's ask, December 2026). Two of them while a
+  // boost or a party multiplies tips (`tipped`: not the cover charge and such).
+  floatMoney(x, y, tipped = true) {
     const mult = tipped ? (this.isBoosted() ? BOOST.tipMultiplier : 1) * this.partyEffect('tips', 1) : 1;
-    const style = (size) => ({
-      fontFamily: 'Arial Black, Arial, sans-serif', fontSize: `${size}px`, color,
+    const sign = this.add.text(x, y, mult > 1.01 ? '$$' : '$', {
+      fontFamily: 'Arial Black, Arial, sans-serif', fontSize: '22px', color: MONEY_GREEN,
       stroke: '#ffffff', strokeThickness: 5,
       shadow: { offsetX: 0, offsetY: 2, color: '#0a1830', blur: 0, fill: true, stroke: true },
-    });
-    const parts = [this.add.text(0, 0, text, style(20)).setOrigin(0.5, 1)];
-    if (mult > 1.01) {
-      const times = Number.isInteger(mult) ? mult : mult.toFixed(1).replace(/\.0$/, '');
-      parts.push(this.add.text(0, -22, `+${times}x Tip!`, style(14)).setOrigin(0.5, 1));
-    }
-    const holder = this.add.container(x, y, parts).setScale(0.4);
-    this.patronLayer.add(holder);
-    this.tweens.add({ targets: holder, scale: 1, duration: 240, ease: 'Back.easeOut' });
+    }).setOrigin(0.5, 1).setScale(0.4);
+    this.patronLayer.add(sign);
+    this.tweens.add({ targets: sign, scale: 1, duration: 240, ease: 'Back.easeOut' });
     this.tweens.add({
-      targets: holder, y: y - 34, alpha: 0, delay: 650, duration: 1000, ease: 'Quad.easeIn',
-      onComplete: () => holder.destroy(),
+      targets: sign, y: y - 30, alpha: 0, delay: 500, duration: 900, ease: 'Quad.easeIn',
+      onComplete: () => sign.destroy(),
     });
-    return holder;
+    return sign;
   }
 
   // --- DJ booths -------------------------------------------------------------

@@ -167,7 +167,7 @@ export class UpgradesMixin {
     this.cash += fee;
     this.noteIncome('tips', fee);
     patron.spent = (patron.spent || 0) + fee;
-    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, `+$${fee} VIP`);
+    this.floatMoney(patron.container.x, patron.container.y - PATRON_POPUP_Y, false);
     this.updateUI();
     return fee;
   }
