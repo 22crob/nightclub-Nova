@@ -7,6 +7,7 @@
 // movePatronRandomly()) and the scene walks and poses them; endScene() gives
 // everyone back. Who they were about is remembered (regulars.js).
 // Mixed into ClubScene (see ClubScene.js); `this` is the scene.
+import { patronMetaOf } from '../assets.js';
 import Phaser from 'phaser';
 import { CHARACTER_DISPLAY_HEIGHT, LIFE, REGULARS, TEST_MODE, WALL_HEIGHT } from '../config.js';
 import { Music } from '../music.js';
@@ -164,6 +165,8 @@ export class ClubLifeMixin {
     s.y = 0;
     s.angle = 0;
     s.setCrop();
+    if (p.hatDown && p.container.partyCostume) p.container.partyCostume.y -= p.hatDown;
+    p.hatDown = 0;
     s.anims.timeScale = 1;
   }
 
@@ -222,16 +225,27 @@ export class ClubLifeMixin {
     this.tweens.add({ targets: s, y: -height, duration: 150, yoyo: true, repeat: times - 1, delay, ease: 'Quad.easeOut', onComplete: () => { s.y = 0; } });
   }
 
-  // Down on one knee: the seated drawing, lowered to the floor, with what
-  // would be under it left out.
+  // Down on one knee, in their own drawing if there is one (the `kneel` clip,
+  // front view); otherwise the seated drawing, lowered to the floor, with
+  // what would be under it left out. Gives where the open hands are.
   kneel(p) {
     const s = p.container.patronSprite;
-    if (!s) return;
+    if (!s) return { x: 0, y: -27 };
+    const hand = patronMetaOf(p.container.patronCharacter).kneelHand;
     p.container.patronAnimState = null;
+    if (hand && this.anims.exists(this.patronAnimKey(p.container, 'kneel'))) {
+      this.setPatronAnimation(p, 'kneel');
+      s.y = -5; // sinks down onto the knee
+      this.tweens.add({ targets: s, y: 0, duration: 260, ease: 'Bounce.easeOut' });
+      const hat = p.container.partyCostume; // a party hat comes down with the head
+      if (hat && !p.hatDown) { p.hatDown = LIFE.kneelHead; hat.y += p.hatDown; }
+      return { x: hand[0] * s.scaleX * p.container.scaleX, y: hand[1] * s.scaleY * p.container.scaleY, drawn: true };
+    }
     this.setPatronAnimation(p, 'sit');
     const down = LIFE.kneel;
     this.tweens.add({ targets: s, y: down, duration: 350, ease: 'Sine.easeOut' });
     s.setCrop(0, 0, s.width, s.height * s.originY - down / Math.abs(s.scaleY) + 4);
+    return { x: 0, y: -27 };
   }
 
   sceneSay(p, text, ms = 2200) {
@@ -571,6 +585,9 @@ export class ClubLifeMixin {
       if (!pair[0] || !pair[1]) return null;
       eager = 0.35;
     }
+    // Whoever is drawn on one knee asks, until every look is.
+    const drawn = (p) => !!patronMetaOf(p.container.patronCharacter).kneelHand;
+    if (drawn(pair[1]) && !drawn(pair[0])) pair.reverse();
     const stage = this.findStage(4, pair[0]);
     return stage && { a: pair[0], b: pair[1], stage, eager };
   }
@@ -588,16 +605,17 @@ export class ClubLifeMixin {
       this.sceneSay(a, `${first(b.name)}...`, 1800);
       this.popReaction(a, 'hearts', 300, 1400);
       sc.at(2200, () => {
-        this.kneel(a);
+        const hands = this.kneel(a);
+        const at = { x: hands.drawn ? a.container.x + hands.x * 1.12 : mid.x - 5, y: a.container.y + hands.y - (hands.drawn ? 4 : 0) };
         for (const p of ring) { if (!p.sceneGoal && !p.moving) this.faceIn(p, mid.x, mid.y); this.popReaction(p, 'exclaim', randRange(200, 900)); }
         this.popReaction(b, 'exclaim', 500, 1500);
         this.showToast(`💍 ${first(a.name)} is proposing to ${first(b.name)}!`, 5000);
         SFX.trophy();
         // The ring, held out between them, with a glint.
-        const box = this.lifeObject(sc, this.add.image(mid.x - 5, a.container.y - 27, 'lifeRing').setScale(0));
-        const glint = this.lifeObject(sc, this.add.image(mid.x - 5, a.container.y - 31, 'lifeSpark').setScale(0).setBlendMode('ADD'), 9.1e5);
-        this.tweens.add({ targets: box, scale: 0.32, delay: 450, duration: 260, ease: 'Back.easeOut' });
-        this.tweens.add({ targets: glint, scale: 0.42, angle: 90, delay: 800, duration: 420, yoyo: true, repeat: 6, repeatDelay: 350 });
+        const box = this.lifeObject(sc, this.add.image(at.x, at.y, 'lifeRing').setScale(0));
+        const glint = this.lifeObject(sc, this.add.image(at.x, at.y - 4, 'lifeSpark').setScale(0).setBlendMode('ADD'), 9.1e5);
+        this.tweens.add({ targets: box, scale: hands.drawn ? 0.21 : 0.32, delay: 450, duration: 260, ease: 'Back.easeOut' });
+        this.tweens.add({ targets: glint, scale: hands.drawn ? 0.3 : 0.42, angle: 90, delay: 800, duration: 420, yoyo: true, repeat: 6, repeatDelay: 350 });
         sc.at(1100, () => this.sceneSay(a, 'Will you marry me?', 2600));
         sc.at(5200, () => {
           this.tweens.add({ targets: [box, glint], alpha: 0, duration: 300 });

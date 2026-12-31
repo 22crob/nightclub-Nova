@@ -518,7 +518,7 @@ export const ADMIRE = { weight: 1.2, lookMs: 3000, tipPerDollar: 0.08, tipMin: 5
 // proposal, in px. cheerMood: how much it cheers up those watching.
 export const LIFE = {
   fromLevel: 2, firstMs: [70000, 130000], everyMs: [110000, 200000], testHurry: 0.15, tickMs: 200, longestMs: 75000, stepMs: 380,
-  xp: 10, popularity: 5, cheerMood: 8, kneel: 11,
+  xp: 10, popularity: 5, cheerMood: 8, kneel: 11, kneelHead: 9,
   sparkChance: 0.75, maxCouples: 3, yesChance: 0.85,
   ringSpots: 9, ringX: 112, ringY: 62, dim: 0.5, // the watchers' arc round a scene, in px, and how dark the rest of the room goes
   soloMs: 7800, soloSpeed: 1.7,

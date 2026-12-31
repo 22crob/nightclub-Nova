@@ -13,18 +13,25 @@
     "dance_front": 64,
     "dance_back": 80,
     "sit_front": 96,
-    "sit_back": 112
+    "sit_back": 112,
+    "kneel_front": 128
   },
   "frames": {
     "idle": 1,
     "walk": 4,
     "dance": 4,
-    "sit": 1
+    "sit": 1,
+    "kneel": 1
   },
   "fps": {
     "idle": 2,
     "walk": 4,
     "dance": 5,
-    "sit": 1
-  }
+    "sit": 1,
+    "kneel": 1
+  },
+  "kneelHand": [
+    -35,
+    -64
+  ]
 }

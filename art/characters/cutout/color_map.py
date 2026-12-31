@@ -83,7 +83,9 @@ def band_mask(meta, a, lo, hi):
             if not len(ys):
                 continue
             top, hh = ys[0], ys[-1] - ys[0]
-            band[r * H + top + int(lo * hh): r * H + top + int(hi * hh), c * W:(c + 1) * W] = True
+            # Kneeling, the head is more of the height and the knee is on the floor.
+            to = {0.42: 0.56, 0.93: 0.985}.get(hi, hi) if r * meta['columns'] == meta['starts'].get('kneel_front') else hi
+            band[r * H + top + int(lo * hh): r * H + top + int(to * hh), c * W:(c + 1) * W] = True
     return band
 
 

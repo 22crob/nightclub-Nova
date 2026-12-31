@@ -380,6 +380,43 @@ def place_figs(figs, scale, top=None):
 STANDING = 185.0
 
 
+# Kneeling drawings whose body came out too big for the head (kneeling as
+# tall as standing): where the chin meets the neck, and the corner of the
+# hair hanging behind it, in px of the picture; the body is drawn again at
+# `scale`, under the head.
+KNEEL_BODY = {
+    'suit01': dict(neck=(515, 742), nape=(572, 760), scale=0.79),
+    'grey01': dict(neck=(512, 751), nape=(562, 769), scale=0.79),
+}
+
+
+def shrink_body(name, fig):
+    cfg = KNEEL_BODY.get(name)
+    if not cfg:
+        return fig
+    src = np.array(Image.open(os.path.join(HERE, f'{name}_kneel_front.png')).convert('RGBA'))
+    src[:, :, 3] = np.where(src[:, :, 3] < 24, 0, src[:, :, 3])
+    (nx, ny), (hx, hy), k = cfg['neck'], cfg['nape'], cfg['scale']
+    yy, xx = np.mgrid[:src.shape[0], :src.shape[1]]
+    is_head = (yy < ny) | ((xx > hx) & (yy < hy))
+    head, body = src.copy(), src.copy()
+    head[~is_head] = 0
+    body[is_head] = 0
+    small = scaled(Image.fromarray(body, 'RGBA'), k)
+    out = Image.new('RGBA', (src.shape[1], src.shape[0]))
+    out.alpha_composite(small, (int(nx - nx * k), int(ny - ny * k) - 6))  # tucked up under the chin
+    out.alpha_composite(Image.fromarray(head, 'RGBA'))
+    return out.crop(out.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox())
+
+
+def row_width(a, share):
+    """The widest row in the top `share` of a figure."""
+    a = a[:, :, 3] > 40
+    rows = np.where(a.any(1))[0]
+    band = a[rows[0]:rows[0] + int((rows[-1] - rows[0]) * share)]
+    return max(np.where(r)[0][-1] - np.where(r)[0][0] + 1 for r in band if r.any())
+
+
 def build(name, preview=None):
     parts = os.path.join(HERE, f'{name}_parts.png')
     rigs = None
@@ -449,6 +486,27 @@ def build(name, preview=None):
                 img = draw_pose(rigs[view], p, (FW * SS, FH * SS), (FW * SS / 2, FEET_Y * SS))
                 frames.append(img.resize((FW, FH), Image.LANCZOS))
             rows.append((f'{clip}_{view}', frames))
+    # Down on one knee, for a proposal (front view only; clubLife.js): not every
+    # look has it drawn. `kneelHand` is where the open palms are, in sheet px
+    # from the frame's anchor, for the ring box.
+    hand = None
+    figs = drawn_frames(name, 'kneel', 'front')
+    if figs:
+        f = shrink_body(name, figs[0])
+        # As big as the head is standing: the widest the hair gets.
+        idle = np.array(done['idle_front'][0])
+        scale = row_width(idle, 0.45) / row_width(np.array(figs[0]), 0.45)
+        frame = place_figs([f], scale)[0].resize((FW, FH), Image.LANCZOS)
+        rows.append(('kneel_front', [frame]))
+        counts['kneel'], fps['kneel'] = 1, 1
+        a = np.array(frame)[:, :, 3] > 100
+        ys = np.where(a.any(1))[0]
+        top, h = ys[0], ys[-1] - ys[0]
+        arm = a[top + int(h * 0.57):top + int(h * 0.72)]  # between chin and knee: the fingertips reach furthest
+        xs = np.where(arm.any(0))[0]
+        tip = np.where(arm[:, xs[0]])[0][0] + top + int(h * 0.57)
+        hand = [int(round(xs[0] + 0.1 * h - FW / 2)), int(tip - FEET_Y)]
+        print('kneeling', h, 'px tall, hand', hand)
     # Each clip_facing starts on a new row of the sheet.
     starts, cells, idx = {}, [], 0
     for key, frames in rows:
@@ -465,6 +523,8 @@ def build(name, preview=None):
     meta = {'frameWidth': FW, 'frameHeight': FH, 'columns': COLUMNS, 'originX': 0.5,
             'originY': round(FEET_Y / FH, 5), 'standingHeight': round(standing, 1),
             'starts': starts, 'frames': counts, 'fps': fps}
+    if hand:
+        meta['kneelHand'] = hand
     if missing:
         meta['missing'] = missing
     if borrowed:
