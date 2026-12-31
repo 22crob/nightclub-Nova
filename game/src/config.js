@@ -317,7 +317,7 @@ export const EVERYONE_LOOK = 'suit01';
 // random one of these hand-drawn looks; staff and celebrities wear
 // EVERYONE_LOOK. A look missing a move (its sheet's `missing`, e.g. not
 // drawn dancing yet) never does it (canDoClip() in patrons.js).
-export const GUEST_CUTOUTS = ['suit01', 'grey01', 'emo01', 'girl01', 'girl02', 'girl03', 'girl04'];
+export const GUEST_CUTOUTS = ['suit01', 'grey01', 'emo01', 'bomber01', 'girl01', 'girl02', 'girl03', 'girl04'];
 // The girl looks (girls' names, guests.js). girl01 (October 2026) is drawn in
 // every clip; a new look missing its back walk would wait (randomGuestLook()
 // skips a look that borrows it) and one not drawn sitting won't sit (canDoClip()).

@@ -64,7 +64,7 @@ export class VarietyMixin {
     const skin = info.skin && !keep() ? pick(VARIETY.skins) : null;
     const cloth = (info.cloth || []).map((drawn) => (keep() ? null
       : pick(drawnLight(drawn) ? [...VARIETY.clothes.any, ...VARIETY.clothes.light] : VARIETY.clothes.any)));
-    const hair = info.hair && !keep() ? pick(info.hair[1] > 150 ? VARIETY.hair.light : VARIETY.hair.dark) : null;
+    const hair = info.hair && !keep() ? pick(info.fade ? VARIETY.hair.dark.slice(0, 2) : info.hair[1] > 150 ? VARIETY.hair.light : VARIETY.hair.dark) : null;
     if (!skin && !hair && !cloth.some(Boolean)) return null;
     return { skin, cloth, hair };
   }

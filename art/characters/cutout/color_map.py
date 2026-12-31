@@ -55,12 +55,14 @@ GARMENTS = {
     'suit01': [dict(cream=True, band=(0.42, 0.93))],
     'grey01': [dict(hue=(0.56, 0.72), s=(0.18, 1), v=(0.06, 0.6), band=(0.42, 0.93)),
                dict(hue=(0.93, 0.03), s=(0.4, 1), v=(0.2, 1), band=(0.42, 0.75))],
+    'bomber01': [dict(hue=(0.24, 0.46), s=(0.2, 1), v=(0.06, 0.6), band=(0.4, 0.8))],
     'girl01': [dict(hue=(0.78, 0.97), s=(0.18, 1), v=(0.08, 0.7), band=(0.45, 0.94))],
     'girl03': [dict(hue=(0.58, 0.74), s=(0.18, 1), v=(0.1, 0.6), band=(0.42, 0.78))],
     'girl04': [dict(white=True, band=(0.42, 0.80))],
 }
 HAIR = {
     'suit01': dict(rule=lambda h, s, v: (v < 0.5) & (v > 0.06), band=(0, 0.42)),
+    'bomber01': dict(rule=lambda h, s, v: (v < 0.42) & (v > 0.04), band=(0, 0.42), fade=True),
     'girl01': dict(rule=lambda h, s, v: v < 0.4, band=(0, 0.5)),
     'girl02': dict(rule=lambda h, s, v: hue_in(h, 0.93, 0.06) & (s > 0.35) & (v > 0.12), band=(0, 0.55)),
     'girl03': dict(rule=lambda h, s, v: hue_in(h, 0.075, 0.17) & (s > 0.15) & (v > 0.45), band=(0, 0.75)),
@@ -166,6 +168,8 @@ def build(name):
         codes[m] = CODE['hair']
         L = lightness(a[..., :3][m & solid])
         info['hair'] = [round(float(np.percentile(L, 3)) * 255), round(float(np.percentile(L, 97)) * 255)]
+        if HAIR[name].get('fade'):  # shaved sides: only black or brown, a brighter colour glows in the fade
+            info['fade'] = True
     os.makedirs(OUT, exist_ok=True)
     Image.fromarray(codes * STEP, 'L').save(os.path.join(OUT, f'{name}.png'), optimize=True)
     json.dump(info, open(os.path.join(OUT, f'{name}.json'), 'w'), indent=2)

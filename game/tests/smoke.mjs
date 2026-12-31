@@ -426,7 +426,7 @@ const looks = await page.evaluate(() => {
 });
 check('patrons use chibi characters and play an animation', looks.length > 0 && looks.every((l) => /^patron_\d+(v\d+)?$/.test(l.tex) && /^patron_\d+(v\d+)?_(idle|walk|dance|drink|sit|sittalk)_(front|back)$/.test(l.anim)), JSON.stringify(looks[0]));
 const guestLooks = await page.evaluate(() => [...new Set(window.__clubNova.scene.getScene('club').patrons.filter((p) => !p.celeb).map((p) => p.container.patronCharacter))]);
-check('every ordinary guest is one of the hand-drawn guest looks (suit01, grey01, emo01, girl01, girl02, girl03, girl04)', guestLooks.length >= 1 && guestLooks.length <= 7 && guestLooks.every((c) => c >= 0 && c < 7), JSON.stringify(guestLooks));
+check('every ordinary guest is one of the hand-drawn guest looks (suit01, grey01, emo01, bomber01, girl01, girl02, girl03, girl04)', guestLooks.length >= 1 && guestLooks.length <= 8 && guestLooks.every((c) => c >= 0 && c < 8), JSON.stringify(guestLooks));
 
 // Guests come in their own colours (variety.js): a repaint is its own
 // picture with the look's animations, coloured differently from the drawn
@@ -2814,7 +2814,7 @@ const sheets = await page.evaluate(() => {
   const s = window.__clubNova.scene.getScene('club');
   return s.textures.getTextureKeys().filter((k) => /^patron_\d+$/.test(k)).length;
 });
-check('only the hand-drawn guest looks are loaded (old guest sheets gone)', sheets === 7, String(sheets));
+check('only the hand-drawn guest looks are loaded (old guest sheets gone)', sheets === 8, String(sheets));
 
 // The cut-out puppet guy (art/characters/cutout) is a guest too, with every
 // clip in both views, standing about as tall as the other guests.
