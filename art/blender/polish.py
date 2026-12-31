@@ -409,10 +409,63 @@ def wood_booth():
         box(f'Fader{i}', x - 0.032, x + 0.032, (-0.16, -0.1)[i] - 0.018, (-0.16, -0.1)[i] + 0.018, z + 0.072, z + 0.096, pale, bevel=0.004)
 
 
+def round_boards(name, z0, z1, r, m, count=4):
+    """A round top sawn from boards, no two neighbours the same shade."""
+    w = 2 * r / count
+    for i in range(count):
+        x0, x1 = -r + i * w + 0.004, -r + (i + 1) * w - 0.004
+        n = 10
+        xs = [x0 + (x1 - x0) * k / n for k in range(n + 1)]
+        edge = [(x, math.sqrt(max(0, r * r - x * x))) for x in xs]
+        ring = [(x, -y) for x, y in edge] + [(x, y) for x, y in reversed(edge)]
+        ring = [p for k, p in enumerate(ring) if math.dist(p, ring[k - 1]) > 1e-4]
+        q = len(ring)
+        mesh = bpy.data.meshes.new(f'{name}{i}')
+        mesh.from_pydata([(x, y, z0) for x, y in ring] + [(x, y, z1) for x, y in ring], [],
+                         [tuple(range(q - 1, -1, -1)), tuple(range(q, 2 * q))] + [(k, (k + 1) % q, q + (k + 1) % q, q + k) for k in range(q)])
+        mesh.update()
+        o = bpy.data.objects.new(f'{name}{i}', mesh)
+        bpy.context.scene.collection.objects.link(o)
+        bb._finish(o, m[f'plank{(i * 3 + 1) % 4}'], 0.006)
+    # What shows in the gaps.
+    cylinder(f'{name}Under', 0, 0, z0 + 0.004, z1 - 0.012, r - 0.006, m['kick'], verts=48)
+
+
+def wood_stool():
+    """A plain bar stool: a board seat on four splayed legs, an iron foot ring."""
+    m = humble()
+    for k in range(4):
+        a = math.radians(45 + k * 90)
+        c, d = math.cos(a), math.sin(a)
+        rod(f'BackLeg{k}', (c * 0.2, d * 0.2, 0.012), (c * 0.125, d * 0.125, 0.61), 0.027, m['plank1'])
+    torus('BackFootRing', 0, 0, 0.235, 0.182, 0.013, m['iron'])
+    round_boards('Seat', 0.605, 0.68, 0.205, m, count=3)
+    return {'seats': [[0.0, 0.0]], 'sitLift': 0.27}
+
+
+def standing_table():
+    """A tall table: a board top with an iron band, on an iron post."""
+    m = humble()
+    cylinder('Base', 0, 0, 0, 0.035, 0.225, m['iron'], verts=48)
+    cone('BaseCone', 0, 0, 0.035, 0.1, 0.11, 0.045, m['iron'])
+    cylinder('Pole', 0, 0, 0.08, 0.98, 0.038, m['iron'], verts=24)
+    cone('PoleHead', 0, 0, 0.9, 0.98, 0.04, 0.13, m['iron'])
+    round_boards('Top', 0.98, 1.05, 0.305, m, count=4)
+    cylinder('Band', 0, 0, 0.995, 1.032, 0.314, m['iron'], verts=64)
+    # A beer, and a candle in a jar.
+    mug('MugA', -0.1, -0.1, 1.05, paint('PlainBeer', '#c9851c', rough=0.2, coat=0.5), paint('PlainFoam', '#efe3c8', rough=0.9))
+    cylinder('Jar', 0.12, 0.07, 1.05, 1.15, 0.05, paint('JarGlass', '#8a4a24', rough=0.2, coat=0.6, emission=srgb('#ff9a3a'), emission_strength=0.35), verts=24)
+    cylinder('Wax', 0.12, 0.07, 1.15, 1.156, 0.042, paint('Wax', '#f3e2b8', rough=0.6), verts=24)
+    cone('Flame', 0.12, 0.07, 1.156, 1.225, 0.017, 0.002, glow('Flame', '#ffb84a', 3), verts=12)
+    return {'seats': [], 'sitLift': 0.0}
+
+
 PIECES = {
     # name: (builder, sprite name, kind)
     'woodBar': (wood_bar, 'bar_wood', 'bar'),
     'woodBooth': (wood_booth, 'dj_wood', 'booth'),
+    'woodStool': (wood_stool, 'seat_woodStool', 'seat'),
+    'standingTable': (standing_table, 'seat_standingTable', 'seat'),
     # Drafts, not in the game yet.
     'saloonBar': (saloon_bar, 'bar_saloon', 'bar'),
     'saloonBooth': (saloon_booth, 'dj_saloon', 'booth'),
@@ -431,9 +484,12 @@ def no_lines(root, *words):
 SMALL = ('SpkRing', 'Groove', 'Pin', 'Label', 'Knob', 'Fader', 'Slot', 'Spout', 'TapStem', 'Torus')
 
 
+ADD_LIGHTING = iso_rig.add_lighting
+
+
 def light_up(scene):
     """The usual rig with a stronger key and a crisper, less washed look."""
-    iso_rig.add_lighting(scene)
+    ADD_LIGHTING(scene)
     lamps = {o.name.split('.')[0]: o.data for o in scene.objects if o.type == 'LIGHT'}
     lamps['Key'].energy = 1500
     lamps['Key'].size = 2.5
@@ -444,6 +500,18 @@ def light_up(scene):
 def build(name, preview=None):
     make, sprite, kind = PIECES[name]
     render_scale(3)
+    if kind == 'seat':  # build_seating.py knows about seats, layers and what hides a guest
+        import build_seating as bs
+
+        def made():
+            info = make()
+            no_lines(bb.ROOT, *SMALL)
+            return info
+        bs.SEATING[name] = made
+        iso_rig.add_lighting = light_up
+        bs.build(name, preview)
+        iso_rig.add_lighting = ADD_LIGHTING
+        return
     scene = iso_rig.reset_scene()
     cam = iso_rig.add_camera(scene)
     light_up(scene)
@@ -479,7 +547,7 @@ def main():
     preview = None
     if args[:1] == ['--preview']:
         preview, args = args[1], args[2:]
-    for name in args or ('woodBar', 'woodBooth'):
+    for name in args or ('woodBar', 'woodBooth', 'woodStool', 'standingTable'):
         build(name, preview)
 
 

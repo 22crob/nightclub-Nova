@@ -40,6 +40,7 @@ import { GoalsMixin } from './goals.js';
 import { VarietyMixin } from './variety.js';
 import { LooksMixin } from './looks.js';
 import { ClubLifeMixin } from './clubLife.js';
+import { FunnyScenesMixin } from './funnyScenes.js';
 import { RegularsMixin } from './regulars.js';
 import { MeterMixin } from './meter.js';
 import { ClubNameMixin } from './clubName.js';
@@ -484,7 +485,7 @@ applyMixins(ClubScene, [
   VarietyMixin, LooksMixin,
   MeterMixin,
   RegularsMixin,
-  ClubLifeMixin,
+  ClubLifeMixin, FunnyScenesMixin,
   ClubNameMixin,
   DailyMixin,
   DrinksMixin,

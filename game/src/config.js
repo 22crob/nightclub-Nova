@@ -521,6 +521,8 @@ export const LIFE = {
   soloMs: 7800, soloSpeed: 1.7,
   darkness: 0.82, phoneDarkness: 0.6, blackoutMs: 17000,
   congaStart: 4, congaMax: 11, congaSteps: 66, congaStepMs: 430,
+  sleeper: { lean: 9, pals: 3 }, // how far they tip over, in degrees, and how many come to look
+  sneak: { tiptoeMs: 560, runMs: 200, guardMs: 235, headStartMs: 500, lapMin: 14, lapMax: 34, escapeChance: 0.35 },
 };
 
 // The people the club remembers (src/scene/regulars.js): at most `max`, and

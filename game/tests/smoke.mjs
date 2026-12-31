@@ -3624,7 +3624,7 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
     const step = (ms) => { for (const e = T + ms; T < e;) { T += 50; s.sys.step(T, 50); } };
     s.popularity = 400; s.gridW = s.gridH = 12; s.buildTiles(); s.buildWalls();
     s.fans = 4000; s.updateUI();
-    const fill = () => {
+    let fill = () => {
       for (let i = 0; i < 300 && s.patrons.filter((p) => !p.leaving && !p.gone).length < 14; i++) {
         const n = s.patrons.length;
         s.trySpawnPatron();
@@ -3663,6 +3663,18 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
     box.classList.add('open'); auto(); out.waits = !s.lifeScene;
     box.classList.remove('open'); auto(); out.starts = !!s.lifeScene; s.endScene();
     for (const key of ['spark', 'circle', 'birthday', 'blackout', 'conga']) play(key, key);
+    // The funny ones (funnyScenes.js): someone asleep in their seat, and someone past the line with the bouncer after them.
+    const plainFill = fill;
+    fill = () => {
+      plainFill();
+      if (s.patrons.some((p) => p.sitting)) return;
+      for (const p of s.lifeCrowd()) if (!p.moving && s.claimSeat(p)) { [p.gx, p.gy] = p.seat.access; s.sitDown(p); p.activity = { kind: 'sit', until: T + 1e6 }; if (p.container.patronDir === 'front') break; }
+      step(1000);
+    };
+    play('sleeper', 'sleeper', () => { const p = s.lifeScene.cast[0]; out.asleep = p.sitting && p.container.list.some((o) => o.texture?.key.startsWith('costume_sleepMask')); });
+    fill = plainFill;
+    play('sneak', 'sneak', () => { out.disguised = s.lifeScene.objects[0].list.filter((o) => /costume_(disguise|fedora)/.test(o.texture?.key)).length === 2 && !!s.guard.extra; });
+    out.guardFree = !s.guard.extra && !(s.guard.target && !s.patrons.includes(s.guard.target)) && !s.patrons.some((p) => p.container.list.some((o) => /costume_(disguise|sleepMask)/.test(o.texture?.key || '')));
     // A couple who've had their nights together: engaged on a yes, apart on a no.
     const yes = s.saidYes.bind(s), no = s.saidNo.bind(s);
     s.regulars = []; s.patrons.forEach((p) => { p.regular = undefined; });
@@ -3733,9 +3745,9 @@ check('the Staff panel has no restock card or drink menu card (restocking is the
   const kept = await lp.evaluate(() => { const s = window.__clubNova.scene.getScene('club'); const before = JSON.stringify(s.regulars); const diary = s.diary.length;
     s.loadRegulars([{ id: 1, name: 'A B', look: 'girl01', partner: 7, friends: [9, 'x'], colours: { skin: 'red' }, story: [5] }, { id: 2, name: 'No Look', look: 'nobody' }, null], 'junk');
     return { before, diary, odd: JSON.stringify(s.regulars), oddDiary: s.diary.length }; });
-  const played = Object.entries(life.scenes).filter(([, v]) => !(v.started && v.secs > 5 && v.secs < 74 && v.cast >= 2)).map(([k]) => k);
-  check('club life: a dance circle, birthday, blackout, conga line, love at first sight and a proposal (yes and no) each play to the end by themselves and give everyone back',
-    played.length === 0 && Object.keys(life.scenes).length === 8 && life.free && life.firstNames && life.waits && life.starts && life.engaged && life.apart && life.kneels.length === 2 && life.kneels.every(Boolean), JSON.stringify({ ...life, saved: undefined }));
+  const played = Object.entries(life.scenes).filter(([k, v]) => !(v.started && v.secs > 5 && v.secs < 74 && (v.cast >= 2 || k === 'sneak'))).map(([k]) => k);
+  check('club life: a dance circle, birthday, blackout, conga line, love at first sight, a sleeper, a line-jumper and a proposal (yes and no) each play to the end by themselves and give everyone back',
+    played.length === 0 && Object.keys(life.scenes).length === 10 && life.asleep && life.disguised && life.guardFree && life.free && life.firstNames && life.waits && life.starts && life.engaged && life.apart && life.kneels.length === 2 && life.kneels.every(Boolean), JSON.stringify({ ...life, saved: undefined }));
   check('regulars: a couple goes home, comes back together in the same colours, marries, and is on the guest card and in the book',
     life.home && life.away && life.notYet && life.together && life.sameLook && life.sameName && life.married && life.card && life.book, JSON.stringify({ ...life, saved: undefined }));
   check('regulars and the diary are saved, and a broken save loads safely', kept.before === life.saved && kept.diary > 0 && kept.oddDiary === 0

@@ -1,10 +1,10 @@
 {
-  "displayWidth": 35.0,
+  "displayWidth": 32.666666666666664,
   "originX": 0.5,
-  "originY": 0.86601,
+  "originY": 0.88206,
   "imageSize": [
-    70,
-    121
+    98,
+    185
   ],
   "seats": [],
   "sitLift": 0.0

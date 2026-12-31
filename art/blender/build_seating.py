@@ -355,6 +355,20 @@ def occluders(base, meta, depth_dir):
     return out
 
 
+# Someone perched on a stool facing the camera has their legs in front of all
+# of it, so nothing of it goes over them (the cut-out sliced their knee).
+STOOLS = ('woodStool', 'stool', 'blackStool')
+
+
+def uncover_front(base, meta):
+    for facing in ('0', '90'):
+        meta['occluders'][facing] = [None] * len(meta['seats'])
+        for i in range(len(meta['seats'])):
+            path = os.path.join(bb.SPRITE_DIR, f'{base}_occ{i}_{facing}.png')
+            if os.path.exists(path):
+                os.remove(path)
+
+
 def build(name, preview_dir=None):
     scene = iso_rig.reset_scene()
     cam = iso_rig.add_camera(scene)
@@ -391,6 +405,8 @@ def build(name, preview_dir=None):
     meta['sitLift'] = round(info['sitLift'] * s, 4)
     if info['seats']:
         meta['occluders'] = occluders(base, meta, depth_dir)
+        if name in STOOLS:
+            uncover_front(base, meta)
     meta.pop('crop', None)
     with open(os.path.join(bb.SPRITE_DIR, f'{base}.json'), 'w') as f:
         json.dump(meta, f, indent=2)

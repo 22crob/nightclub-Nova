@@ -21,6 +21,9 @@ import { randRange } from '../util.js';
 const EYES = -53;
 const HEAD_TOP = -69; // sunk into the hand-drawn guys' big hair (it was -77 for the old sheets, so hats perched on top)
 const NECK = -42;
+// The seated drawings' eyes are this much lower (their hair is at the same height).
+const SIT_EYES = 8;
+const sitting = (c) => String(c.patronAnimState || '').startsWith('sit');
 
 // The box costume textures are drawn in (container units: x from -x, y
 // from -y), at `res` times the size for zooming in, `variants` per costume.
@@ -54,7 +57,7 @@ export class PartyFxMixin {
     fx.onUpdate = () => {
       for (const p of this.patrons) {
         const acc = p.container && p.container.partyCostume;
-        if (acc && acc.frontOnly) acc.setVisible(p.container.patronDir !== 'back');
+        if (acc && acc.frontOnly) acc.setVisible(p.container.patronDir !== 'back').setY(-COSTUME_BOX.y + (sitting(p.container) ? SIT_EYES : 0) + (p.hatDown || 0));
       }
     };
     this.events.on('update', fx.onUpdate);
@@ -82,6 +85,21 @@ export class PartyFxMixin {
     g.frontOnly = !!costume.front;
     c.add(g);
     c.partyCostume = g;
+  }
+
+  // Puts a face piece on someone (a sleep mask, a disguise: funnyScenes.js),
+  // over anything the party gave them; it hides while their back's turned.
+  // (`front` false for a hat, which shows from behind too.)
+  wearPiece(c, draw, front = true) {
+    if (!c.patronSprite) return null;
+    const g = this.add.image(0, 0, this.costumeTexture(draw)).setOrigin(COSTUME_BOX.x / COSTUME_BOX.w, COSTUME_BOX.y / COSTUME_BOX.h).setScale(1 / COSTUME_BOX.res);
+    c.add(g);
+    const s = c.patronSprite;
+    const turn = () => { if (s.active) g.setVisible(!front || c.patronDir !== 'back').setAngle(s.angle).setY(s.y + (front && sitting(c) ? SIT_EYES : 0)); }; // leans and hops with them
+    turn();
+    this.events.on('update', turn);
+    g.once('destroy', () => this.events.off('update', turn));
+    return g;
   }
 
   // Each costume is drawn once into a few textures (its colours vary) and

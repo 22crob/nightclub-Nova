@@ -27,6 +27,8 @@ export const LIFE_SCENES = {
   birthday: { weight: 0.8, ready: (s) => s.birthdayGuest(), start: (s, sc, that) => s.playBirthday(sc, that) },
   blackout: { weight: 0.35, ready: (s) => (!s.party && s.lifeCrowd().length >= 5 ? true : null), start: (s, sc) => s.playBlackout(sc) },
   conga: { weight: 0.7, ready: (s) => s.congaRoute(), start: (s, sc, that) => s.playConga(sc, that) },
+  sleeper: { weight: 0.8, ready: (s) => s.sleeperGuest(), start: (s, sc, who) => s.playSleeper(sc, who) }, // these two are in funnyScenes.js
+  sneak: { weight: 0.6, ready: (s) => s.sneakPlan(), start: (s, sc, that) => s.playSneak(sc, that) },
 };
 
 export class ClubLifeMixin {
@@ -92,6 +94,7 @@ export class ClubLifeMixin {
     if (!sc || this.lifeScene !== sc) return;
     this.lifeScene = null;
     this.endBlackout();
+    if (sc.guard) { sc.guard.target = null; sc.guard.extra = false; } // the bouncer goes back to his post
     for (const p of [...sc.cast]) this.releaseFromScene(p, sc);
     const lights = sc.lights || [];
     this.lightsUp(sc);
@@ -154,7 +157,7 @@ export class ClubLifeMixin {
     p.path = null;
     p.nextMoveAt = now + randRange(200, 1800);
     if (p.leaveAfterScene) { p.leaveAfterScene = false; this.startPatronDeparture(p); return; }
-    if (!p.moving) this.setPatronAnimation(p, 'idle');
+    if (!p.moving) this.setPatronAnimation(p, p.sitting ? 'sit' : 'idle');
   }
 
   // Back to standing: undoes hops, sways, kneeling and quick dancing.
@@ -930,6 +933,12 @@ export class ClubLifeMixin {
     const crowd = this.lifeCrowd();
     if (crowd.length < 6) return null;
     const leader = shuffle(crowd).sort((a, b) => !!b.regular - !!a.regular)[0];
+    const route = this.lapRoute([leader.gx, leader.gy], 5);
+    return route && route.length >= LIFE.congaStart * 2 + 14 ? { leader, route: route.slice(0, LIFE.congaSteps) } : null;
+  }
+
+  // The way round the room from a tile, tile by tile, `legs` sides of it.
+  lapRoute(from0, legs) {
     const reach = this.doorReach();
     const door = this.keepOffTiles(); // nor through the bar lines
     const tiles = [...reach].filter((k) => !door.has(k)).map((k) => k.split(',').map(Number));
@@ -938,16 +947,16 @@ export class ClubLifeMixin {
     const W = this.gridW, H = this.gridH;
     const corners = [[W * 0.2, H * 0.8], [W * 0.8, H * 0.8], [W * 0.8, H * 0.25], [W * 0.35, H * 0.3]];
     const d = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
-    const from = corners.indexOf([...corners].sort((a, b) => d(a, [leader.gx, leader.gy]) - d(b, [leader.gx, leader.gy]))[0]);
-    let at = [leader.gx, leader.gy];
+    const from = corners.indexOf([...corners].sort((a, b) => d(a, from0) - d(b, from0))[0]);
+    let at = from0;
     const route = [at];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < legs; i++) {
       const want = corners[(from + i) % 4];
       const to = tiles.reduce((a, b) => (d(b, want) < d(a, want) ? b : a));
       const leg = this.findPath(at[0], at[1], to[0], to[1]);
       if (leg && leg.length) { route.push(...leg); at = to; }
     }
-    return route.length >= LIFE.congaStart * 2 + 14 ? { leader, route: route.slice(0, LIFE.congaSteps) } : null;
+    return route;
   }
 
   playConga(sc, { leader, route }) {
