@@ -5,12 +5,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadModels } from './models.js';
+import { Music, Band, TUNES } from './music.js';
 import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
 import { Nav, whyNot, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
-import { ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, checkGoals, closeDay, restockList } from './state.js';
+import { STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, checkGoals, closeDay, restockList, refill, displays } from './state.js';
 import { ui, render, hud, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -125,7 +126,17 @@ function chime() {
     o.stop(at + 0.32);
   });
 }
-addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); audio.resume(); } catch { /* no sound here */ } });
+// Browsers only allow sound after a click, a tap or a key.
+let music;
+function wakeSound() {
+  try {
+    audio ??= new AudioContext();
+    audio.resume();
+    if (!music) { music = new Music(audio, () => (ui.phase === 'open' || ui.phase === 'closing' ? 'lively' : 'calm')); music.setOn(S.music); }
+  } catch { /* no sound here */ }
+}
+for (const e of ['pointerup', 'keydown', 'click']) addEventListener(e, wakeSound);
+document.addEventListener('visibilitychange', () => { if (audio) document.hidden ? audio.suspend() : audio.resume(); });
 
 await loadModels();
 
@@ -139,11 +150,11 @@ function makeThumbs() {
   renderer.setPixelRatio(1);
   renderer.setSize(168, 168);
   renderer.setClearColor(0, 0);
-  const shot = (id, o, dir) => {
+  const shot = (id, o, dir, near = 0.92) => {
     s.add(o);
     box.setFromObject(o).getCenter(mid);
     const r = box.getSize(size).length() / 2;
-    cam.position.copy(mid).addScaledVector(dir.normalize(), (r / Math.sin((12 * Math.PI) / 180)) * 0.92);
+    cam.position.copy(mid).addScaledVector(dir.normalize(), (r / Math.sin((12 * Math.PI) / 180)) * near);
     cam.lookAt(mid);
     renderer.render(s, cam);
     ui.thumbs[id] = renderer.domElement.toDataURL();
@@ -161,9 +172,24 @@ function makeThumbs() {
     shot(type, g, new THREE.Vector3(0.6, FURNITURE[type].flat ? 1.6 : 0.55, 1));
     dispose(g);
   }
+  // the staff, looking at you
+  S.staff = { cashier: 1, stocker: 1 };
+  const crew = new Shop(new THREE.Scene(), {});
+  crew.crew();
+  for (const k of ['cashier', 'stocker']) {
+    const p = crew[k];
+    const hidden = [];
+    p.obj.traverse((o) => { if (!o.visible) hidden.push(o); });
+    hidden.forEach((o) => o.removeFromParent());
+    p.mixer.update(0.3);
+    p.obj.updateMatrixWorld(true);
+    shot(k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.68);
+  }
   renderer.setClearColor(0, old);
 }
+const hired = S.staff;
 makeThumbs();
+S.staff = hired;
 
 // ---- the shop in the scene ----
 load();
@@ -185,6 +211,7 @@ const shop = new Shop(scene, {
     ui.tab = null;
     save();
     refresh();
+    autoIn = AUTO_WAIT;
     report(r, level() > levelAtOpen ? level() : 0);
   },
 });
@@ -206,7 +233,7 @@ function arrange() { // match the scene to the records
     pose(pieces.get(rec), rec);
     syncGoods(pieces.get(rec), rec);
   }
-  shop.setNav(new Nav(room(), S.furniture));
+  shop.setNav(new Nav(room(), S.furniture, S.staff.cashier ? 2 : 1));
   placeLamps();
 }
 function placeLamps() {
@@ -390,7 +417,37 @@ const act = {
     render();
     resize();
   },
-  nextDay() { hideReport(); ui.phase = 'prep'; shop.time = 0; ui.tab = 'stock'; render(); resize(); },
+  nextDay() {
+    hideReport();
+    ui.phase = 'prep';
+    shop.time = 0;
+    if (S.staff.stocker) { // the stocker has been busy overnight
+      let n = 0, cost = 0;
+      for (const f of displays()) { const r = refill(f, 99); n += r.count; cost += r.cost; }
+      if (n) { toast(`Your stocker refilled ${n} goods overnight for ${cost} gold`); for (const [rec, g] of pieces) syncGoods(g, rec); save(); }
+    }
+    ui.tab = S.auto ? null : 'stock';
+    autoIn = 3;
+    render();
+    resize();
+  },
+  hire(k) {
+    const at = S.staff[k], d = STAFF[k];
+    if (at >= 3 || (!at && level() < d.level) || !pay(at ? d.train[at - 1] : d.hire)) return;
+    S.staff[k]++;
+    if (!at) toast(`Your new ${d.name.toLowerCase()} has started work`);
+    staffChanged();
+  },
+  fire(k, b, el) {
+    if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tap again to let them go'; return; }
+    S.staff[k] = 0;
+    S.auto = false;
+    staffChanged();
+  },
+  auto() { S.auto = !S.auto; autoIn = 3; save(); render(); },
+  stopAuto(a, b, el) { S.auto = false; el.remove(); document.querySelector('[data-k=nextDay]').textContent = `Start day ${S.day}`; save(); render(); },
+  'auto-item'(id, b, el) { S.noRefill[id] = !el.checked; save(); },
+  music() { S.music = !S.music; music?.setOn(S.music); save(); render(); },
   restart(a, b, el) {
     if (ui.phase !== 'prep') return toast('Finish the day first.');
     if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'This erases your shop. Tap again to start over.'; return; }
@@ -409,6 +466,38 @@ addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') turn();
   if (e.key === 'Escape') { if (hold || picked) act.cancel(); else if (ui.tab) act.close(); }
 });
+
+// Hiring during the day must not disturb customers who are already in line.
+function staffChanged() {
+  goals();
+  save();
+  if (ui.phase === 'prep') { refresh(); return; }
+  shop.setNav(new Nav(room(), S.furniture, S.staff.cashier ? 2 : 1));
+  for (const p of shop.people) {
+    if (p.state === 'queue') p.place = -1;
+    if (p.state === 'step' || p.state === 'pay') {
+      if (p.till >= shop.nav.serve.length) p.till = 0;
+      p.go(shop.nav, shop.nav.serve[p.till]);
+    }
+  }
+  render();
+}
+
+// With both staff hired the shop can open itself. It waits while you're building or in a menu.
+let autoIn = 3;
+function runItself(dt) {
+  if (!S.auto || !S.staff.cashier || !S.staff.stocker) return;
+  if (ui.phase === 'report') {
+    autoIn -= dt;
+    const b = document.querySelector('[data-k=nextDay]'), text = `Day ${S.day} starts in ${Math.max(0, Math.ceil(autoIn))}`;
+    if (b && b.textContent !== text) b.textContent = text;
+    if (autoIn <= 0) act.nextDay();
+  } else if (ui.phase === 'prep' && !hold && !picked && !ui.tab) {
+    if ((autoIn -= dt) > 0) return;
+    if (S.furniture.some((f) => f.items?.some(Boolean))) act.open();
+    else { S.auto = false; toast('The shelves are empty, so your staff stopped for the day'); save(); render(); }
+  }
+}
 
 let t = 0, shown = 0;
 function step(dt) {
@@ -436,11 +525,12 @@ lookAtShop();
 if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 const clock = new THREE.Clock();
-window.__shop = { S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, data: { ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, data: { STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;
   for (let i = 0; i < ui.speed; i++) step(dt);
+  runItself(dt);
   draw();
 });
 $('loading').remove();

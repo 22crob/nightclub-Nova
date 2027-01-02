@@ -1,9 +1,10 @@
 // The shopkeeper and the customers: come in, choose, judge the price, queue, pay, leave.
 import * as THREE from 'three';
-import { makeChar, clips } from './models.js';
+import { makeChar, dress, clips } from './models.js';
+import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
-import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL } from './data.js';
-import { S, level, charm, priceOf, wanted, unlocked, displays, room } from './state.js';
+import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF } from './data.js';
+import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, refill } from './state.js';
 import { DOOR, STREET_X, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
@@ -90,6 +91,28 @@ class Person {
   }
 }
 
+// The cashier and the stocker. They wear colours no customer does.
+function makeCashier(scene) {
+  const p = new Person(scene, 'Mage');
+  for (const n of ['Mage_Hat', 'Mage_Cape']) p.obj.getObjectByName(n).visible = false;
+  dress(p.obj, 0.55, 0.8, 0.47);
+  return p;
+}
+function makeStocker(scene) {
+  const p = new Person(scene, 'Rogue');
+  p.obj.getObjectByName('Rogue_Cape').visible = false;
+  dress(p.obj, 0.25, 0.5, 0.1);
+  const b = new Bucket();
+  b.box(0.8, 0.5, 0.55, 0xb67a48, 0, 0, 0);
+  for (const x of [-0.3, 0.3]) b.box(0.1, 0.54, 0.6, 0x8a5233, x, 0, 0);
+  p.crate = new THREE.Group();
+  b.build(p.crate);
+  p.crate.position.set(0, 0.85, 0.62);
+  p.crate.visible = false;
+  p.obj.add(p.crate);
+  return p;
+}
+
 export class Shop {
   // on: say, hush, pop, sale, stock, dayOver
   constructor(scene, on) {
@@ -98,13 +121,33 @@ export class Shop {
     for (const n of ['Ranger_Cape', 'Ranger_Quiver']) this.keeper.obj.getObjectByName(n).visible = false;
   }
 
+  // Bring the crew in the room in line with who is hired.
+  crew() {
+    for (const [k, make] of [['cashier', makeCashier], ['stocker', makeStocker]]) {
+      if (S.staff[k] && !this[k]) this[k] = make(this.scene);
+      if (!S.staff[k] && this[k]) { this.scene.remove(this[k].obj); this[k] = null; }
+    }
+  }
+
   setNav(nav) {
     this.nav = nav;
+    this.crew();
     const c = S.furniture.find((f) => f.type === 'counter');
     if (!c) return;
-    const p = toFloor(c, 0, -0.35);
-    this.keeper.pos.set(p.x, 0.4, p.z);
-    this.keeper.face = this.keeper.obj.rotation.y = (c.rot * PI) / 2;
+    const at = (who, x) => {
+      const p = toFloor(c, x, -0.35);
+      who.pos.set(p.x, 0.4, p.z);
+      who.face = who.obj.rotation.y = (c.rot * PI) / 2;
+    };
+    at(this.keeper, this.cashier ? 0.75 : 0);
+    if (this.cashier) at(this.cashier, -0.75);
+    if (this.stocker) {
+      this.home = nav.quietSpot();
+      this.stocker.pos.set(this.home.x, 0, this.home.z);
+      this.stocker.job = null;
+      this.stocker.path = [];
+      this.stocker.crate.visible = false;
+    }
   }
 
   openDoors() {
@@ -112,7 +155,7 @@ export class Shop {
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
-    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0 };
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, restockCost: 0 };
     S.stats.opened++;
   }
 
@@ -183,7 +226,47 @@ export class Shop {
     p.joined = this.ticket = (this.ticket ?? 0) + 1;
   }
 
-  line() { return this.people.filter((p) => p.state === 'queue' || p.state === 'pay').sort((a, b) => a.joined - b.joined); }
+  line() { return this.people.filter((p) => p.state === 'queue').sort((a, b) => a.joined - b.joined); }
+  freeTill() { return this.nav.serve.findIndex((_, i) => !this.people.some((p) => p.till === i && (p.state === 'step' || p.state === 'pay'))); }
+  clerk(i) { return i === 1 && this.cashier ? this.cashier : this.keeper; }
+
+  // The stocker's round: wait, pick up a crate, carry it to the emptiest display, fill it.
+  stock(dt) {
+    const s = this.stocker;
+    if (!s) return;
+    const there = s.move(dt, this.people, this.nav);
+    s.wait = (s.wait ?? 0) - dt;
+    if (!s.job && s.wait <= 0) {
+      const f = displays().filter((d) => gaps(d) && this.nav.stands.get(d)?.length).sort((a, b) => gaps(b) - gaps(a))[0];
+      if (f && this.open) {
+        s.job = f;
+        s.wait = 0.9;
+        s.step = 'pack';
+        s.play('PickUp', { once: true });
+      } else s.wait = 1;
+    } else if (s.step === 'pack' && s.wait <= 0) {
+      s.crate.visible = true;
+      s.step = 'carry';
+      const spots = this.nav.stands.get(s.job);
+      if (spots?.length) s.go(this.nav, spots[0]);
+    } else if (s.step === 'carry' && there) {
+      s.step = 'fill';
+      s.wait = 0.9;
+      s.play('Interact', { once: true });
+    } else if (s.step === 'fill' && s.wait <= 0) {
+      const { cost, count } = refill(s.job, STAFF.stocker.carry[S.staff.stocker - 1]);
+      if (this.log) { this.log.restocked += count; this.log.restockCost += cost; }
+      if (count) this.on.stock(s.job);
+      s.crate.visible = false;
+      s.step = 'back';
+      s.go(this.nav, this.home);
+    } else if (s.step === 'back' && there) {
+      s.step = null;
+      s.job = null;
+      s.wait = 0.4;
+    }
+    s.mixer.update(dt);
+  }
 
   update(dt) {
     if (this.open) {
@@ -197,8 +280,12 @@ export class Shop {
       }
     }
     for (const p of [...this.people]) this.tick(p, dt);
-    if (this.keeperBusy > 0 && (this.keeperBusy -= dt) <= 0) this.keeper.play('Idle_A');
-    this.keeper.mixer.update(dt);
+    for (const c of [this.keeper, this.cashier]) {
+      if (!c) continue;
+      if (c.busy > 0 && (c.busy -= dt) <= 0) c.play('Idle_A');
+      c.mixer.update(dt);
+    }
+    this.stock(dt);
     if (this.log && !this.open && !this.people.some((p) => p.state !== 'leave' || p.pos.x > -1)) {
       const log = this.log;
       this.log = null;
@@ -224,6 +311,11 @@ export class Shop {
     else if (p.state === 'grab' && p.wait <= 0) {
       if (Math.random() < 0.22 + Math.min(0.28, this.charm / 400) && p.bag.length < 3) this.choose(p, true);
       else this.join(p);
+    } else if (p.state === 'step' && there) {
+      p.state = 'pay';
+      p.wait = TILL.serve[S.till] * (this.clerk(p.till) === this.cashier ? STAFF.cashier.slow[S.staff.cashier - 1] : 1);
+      p.play('Use_Item', { once: true });
+      this.on.say(p, pick(LINES[p.bag[p.bag.length - 1]]), p.wait + 0.3);
     } else if (p.state === 'pay') {
       if (!p.paid && p.wait < 0.9) this.charge(p);
       if (p.wait <= 0) { this.on.hush(p); this.leave(p); }
@@ -235,14 +327,13 @@ export class Shop {
     }
     if (p.state === 'queue') {
       const i = this.line().indexOf(p), q = this.nav.queue;
-      const at = Math.min(i, q.length - 1);
-      if (p.place !== at) { p.place = at; p.go(this.nav, q[at]); }
-      else if (i === 0 && there) {
-        p.state = 'pay';
-        p.wait = TILL.serve[S.till];
-        p.play('Use_Item', { once: true });
-        this.on.say(p, pick(LINES[p.bag[p.bag.length - 1]]), p.wait + 0.3);
-      } else if ((p.waited += dt) > PATIENCE && i > 0) {
+      const at = Math.min(i, q.length - 1), till = i === 0 ? this.freeTill() : -1;
+      if (till >= 0) {
+        p.state = 'step';
+        p.till = till;
+        p.go(this.nav, this.nav.serve[till]);
+      } else if (p.place !== at) { p.place = at; if (q[at]) p.go(this.nav, q[at]); }
+      else if ((p.waited += dt) > PATIENCE) {
         for (const id of p.bag) this.putBack(id);
         p.bag = [];
         p.hold(null);
@@ -295,8 +386,9 @@ export class Shop {
     this.log.revenue += total;
     S.gold += total;
     S.stats.sold += p.bag.length;
-    this.keeper.play('Interact', { once: true });
-    this.keeperBusy = clips.Interact.duration;
+    const c = this.clerk(p.till);
+    c.play('Interact', { once: true });
+    c.busy = clips.Interact.duration;
     this.on.sale(p, total);
   }
 

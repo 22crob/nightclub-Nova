@@ -23,7 +23,7 @@ export function overlaps(a, b) {
 }
 
 export class Nav {
-  constructor(room, furniture) {
+  constructor(room, furniture, tills = 1) {
     this.room = room;
     this.solid = furniture.filter((f) => !FURNITURE[f.type].flat).map((f) => [f.x, f.z, ...footprint(f)]);
     this.nx = (room.w - STREET_X) / S + 1;
@@ -38,7 +38,14 @@ export class Nav {
       }
     }
     const counter = furniture.find((f) => f.type === 'counter');
-    this.queue = counter ? this.queueSpots(counter) : [];
+    const line = counter ? this.queueSpots(counter) : [];
+    // where people are served, and where they wait
+    this.serve = line.slice(0, 1);
+    this.queue = line.slice(1);
+    if (tills > 1 && line.length) {
+      const two = [0.75, -0.75].map((x) => ({ ...toFloor(counter, x, FURNITURE.counter.d / 2 + 0.55), face: line[0].face }));
+      if (two.every((p) => this.reachable(p.x, p.z))) this.serve = two;
+    }
     this.stands = new Map(furniture.filter((f) => FURNITURE[f.type].cat).map((f) => [f, this.standSpots(f)]));
   }
 
@@ -102,6 +109,20 @@ export class Nav {
     return spots;
   }
 
+  // A quiet spot out of everyone's way, for the stocker to wait in.
+  quietSpot() {
+    const busy = [...this.serve, ...this.queue, ...[...this.stands.values()].flat(), { x: 1, z: DOOR.z }];
+    let best = null, far = -1;
+    for (let k = 0; k < this.ok.length; k++) {
+      if (!this.ok[k]) continue;
+      const [x, z] = this.at(k);
+      if (x < 0.5) continue;
+      const d = Math.min(3, ...busy.map((b) => Math.hypot(b.x - x, b.z - z))) - (x + z) * 0.01;
+      if (d > far) { far = d; best = { x, z, face: -0.6 }; }
+    }
+    return best;
+  }
+
   clear(a, b) {
     const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.12);
     for (let i = 1; i < n; i++) if (!this.free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
@@ -153,7 +174,7 @@ export function whyNot(room, others, f) {
   if (flat) return null;
   if (f.x - w / 2 < 1.5 && Math.abs(f.z - DOOR.z) < d / 2 + 1) return 'Keep the doorway clear';
   const nav = new Nav(room, [...others, f]);
-  if (!nav.queue.length) return 'Customers need to reach the counter';
+  if (!nav.serve.length) return 'Customers need to reach the counter';
   for (const [o, spots] of nav.stands) if (!spots.length) return o === f ? 'Leave room in front of it' : `That blocks the ${FURNITURE[o.type].name.toLowerCase()}`;
   return null;
 }

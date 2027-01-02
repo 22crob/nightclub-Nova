@@ -1,14 +1,24 @@
 // Opens the built page from disk and plays it: once by clicking like a player,
 // once with a simple robot shopkeeper over many days to check the balance.
+// Name parts to run only those, e.g. `node tests/smoke.mjs staff music`.
 // SHOTS=dir saves screenshots, SCALE=2 makes them sharp, DAYS=n sets the robot's run.
 import { createRequire } from 'node:module';
 import assert from 'node:assert';
 import { fileURLToPath } from 'node:url';
+import http from 'node:http';
+import fs from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const shots = process.env.SHOTS, url = 'file://' + fileURLToPath(new URL('../dist/index.html', import.meta.url));
+const file = fileURLToPath(new URL('../dist/index.html', import.meta.url));
+const shots = process.env.SHOTS, fromDisk = 'file://' + file;
+// The published page runs under strict rules that block every fetch, even of data: links.
+const server = http.createServer((q, r) => {
+  r.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'" });
+  r.end(fs.readFileSync(file));
+}).listen(0);
+const strict = `http://localhost:${server.address().port}/`;
 const errors = [];
-async function open(size = { width: 1280, height: 760 }, hasTouch = false) {
+async function open(size = { width: 1280, height: 760 }, hasTouch = false, url = strict) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: size, hasTouch, deviceScaleFactor: Number(process.env.SCALE ?? 1) });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -30,6 +40,12 @@ async function ready(page) {
 async function player() {
   const { browser, page, snap } = await open();
   const get = (f) => page.evaluate(f);
+  const blank = await get(() => {
+    const out = [];
+    __shop.shop.keeper.obj.traverse((o) => { if (o.isMesh && !o.material.map?.image?.width) out.push(o.name); });
+    return out;
+  });
+  assert.deepEqual(blank, [], 'characters must have their painted textures');
   await snap('start', 0);
   const g0 = await get(() => __shop.S.gold);
   await page.click('[data-k=buyheal5]');
@@ -91,7 +107,7 @@ async function player() {
 
 // On a phone: build with taps only.
 async function phone() {
-  const { browser, page, snap } = await open({ width: 390, height: 800 }, true);
+  const { browser, page, snap } = await open({ width: 390, height: 800 }, true, fromDisk);
   await page.evaluate(() => { __shop.S.gold = 300; __shop.changed(); });
   await snap('phone_start', 0);
   await page.tap('[data-arg=build]');
@@ -106,6 +122,88 @@ async function phone() {
   await page.tap('[data-k=turn]');
   await page.tap('[data-k=drop]');
   assert.equal(await page.evaluate(() => __shop.S.furniture.at(-1).type), 'candles', 'Place puts it down');
+  await browser.close();
+}
+
+// Hire both, and the shop restocks, serves two at once and opens by itself.
+async function staff() {
+  const { browser, page, snap } = await open();
+  const r = await page.evaluate(() => {
+    const { S, act, shop, step, runItself, ui } = __shop, out = {};
+    S.fame = 200; S.gold = 3000; S.room = 1; S.till = 0;
+    act.buy('heal', 6); act.buy('mana', 6);
+    act.hire('stocker');
+    act.hire('cashier');
+    out.serve = shop.nav.serve.length;
+    act.auto();
+    act.close();
+    for (let i = 0; i < 80; i++) { step(0.05); runItself(0.05); }
+    out.opened = ui.phase;
+    for (let i = 0; i < 4000 && ui.phase !== 'report'; i++) {
+      step(0.05);
+      const busy = shop.people.filter((p) => p.state === 'pay').map((p) => p.till);
+      if (new Set(busy).size === 2) out.both = true;
+      if (shop.stocker.crate.visible) out.carried = true;
+      if (!out.shot && out.both && out.carried && shop.stocker.step === 'carry' && busy.length) { out.shot = true; }
+    }
+    out.restocked = +(/put out (\d+)/.exec(document.querySelector('#reportCard').textContent)?.[1] ?? 0);
+    out.wages = /Wages/.test(document.querySelector('#reportCard').textContent);
+    for (let i = 0; i < 400 && ui.phase !== 'open'; i++) { step(0.05); runItself(0.05); }
+    out.again = ui.phase;
+    out.day = S.day;
+    return out;
+  });
+  console.log('staff', r);
+  assert.equal(r.serve, 2, 'two serving spots');
+  assert.equal(r.opened, 'open', 'the staff open the shop');
+  assert(r.carried && r.restocked > 0 && r.wages, 'the stocker restocks and wages are paid');
+  assert(r.day === 2 && r.again === 'open', 'and the next day starts by itself');
+  await page.evaluate(() => { for (let i = 0; i < 3000 && !(__shop.shop.stocker.step === 'carry' && __shop.shop.people.some((p) => p.state === 'pay')); i++) __shop.step(0.05); });
+  await snap('staff_open', 0.5);
+  await page.click('[data-arg=staff]');
+  await snap('staff_panel');
+  await browser.close();
+}
+
+// The tunes: bars add up, they make sound, and nothing distorts.
+async function music() {
+  const { browser, page } = await open();
+  const out = await page.evaluate(async () => {
+    const res = {};
+    for (const [name, t] of Object.entries(__shop.TUNES)) {
+      const beats = t.notes.reduce((n, [, l]) => n + l, 0), bars = t.chords.split(' ').length;
+      const ctx = new OfflineAudioContext(1, 22050 * 14, 22050), band = new __shop.Band(ctx), s = band.score(name, 0);
+      for (const [at, play] of s.list) if (at < 12) play(at + 0.05);
+      const d = (await ctx.startRendering()).getChannelData(0);
+      let peak = 0, sum = 0;
+      for (const v of d) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+      res[name] = { spare: +(beats - bars * t.bar).toFixed(2), pickup: t.pickup, peak: +peak.toFixed(2), rms: +Math.sqrt(sum / d.length).toFixed(3), secs: Math.round(s.length) };
+    }
+    return res;
+  });
+  console.table(out);
+  const cents = await page.evaluate(async () => { // is a high lute note in tune?
+    const sr = 44100, ctx = new OfflineAudioContext(1, sr, sr), band = new __shop.Band(ctx);
+    band.lute(24, 0, 0.5);
+    const d = (await ctx.startRendering()).getChannelData(0).slice(8000, 24000);
+    let best = 0, at = 0;
+    for (let f = 850; f < 912; f += 0.5) {
+      let a = 0, b = 0;
+      for (let i = 0; i < d.length; i++) { const w = (2 * Math.PI * f * i) / sr; a += d[i] * Math.cos(w); b += d[i] * Math.sin(w); }
+      if (a * a + b * b > best) { best = a * a + b * b; at = f; }
+    }
+    return 1200 * Math.log2(at / 880);
+  });
+  console.log('lute tuning error, cents:', cents.toFixed(1));
+  assert(Math.abs(cents) < 6, 'the lute should be in tune');
+  for (const [n, r] of Object.entries(out)) {
+    assert([0, r.pickup].includes(r.spare), `${n}: notes and chords should line up`);
+    assert(r.peak < 0.95 && r.rms > 0.01, `${n}: heard but not distorted`);
+  }
+  await page.click('#music');
+  assert.equal(await page.evaluate(() => __shop.S.music), false, 'music can be turned off');
+  await page.click('#music');
+  await page.waitForFunction(() => __shop.music && __shop.audio.state === 'running' && __shop.music.i > 3, null, { timeout: 10000 });
   await browser.close();
 }
 
@@ -128,6 +226,7 @@ async function robot() {
         act.cancel();
         return false;
       };
+      if (S.staff.stocker) for (const id of Object.keys(data.ITEMS)) S.noRefill[id] = data.ITEMS[id].level < level() - 3;
       const fill = () => {
         const ids = Object.keys(data.ITEMS).filter((i) => data.ITEMS[i].level <= level()).reverse();
         for (let r = 0; r < 14; r++) for (const i of ids) if (S.gold > data.ITEMS[i].cost + 5) act.buy(i, 1);
@@ -137,6 +236,7 @@ async function robot() {
       const buys = Object.entries(data.FURNITURE).filter(([, f]) => !f.fixed && f.level <= level());
       for (const [k, f] of buys) if (f.cat && !cats.includes(f.cat) && S.gold > f.cost * 1.6 && put(k)) { fill(); }
       for (const [k, f] of buys) if (f.charm && S.gold > f.cost * 3 && S.furniture.filter((q) => q.type === k).length < 1) put(k);
+      for (const k of ['stocker', 'cashier']) { const at = S.staff[k], c = at ? data.STAFF[k].train[at - 1] : data.STAFF[k].hire; if (at < 3 && S.gold > c * 2) act.hire(k); }
       if (data.ROOMS[S.room + 1] && S.gold > data.ROOMS[S.room + 1].cost * 1.3) act.room();
       if (S.till < 3 && S.gold > data.TILL.costs[S.till] * 1.5) act.till();
       if (S.sign < 3 && S.gold > data.SIGN.costs[S.sign] * 1.5) act.sign();
@@ -146,7 +246,7 @@ async function robot() {
       const log = shop.log;
       let late = 0;
       for (let i = 0; i < 3000 && ui.phase !== 'report'; i++) { step(0.08); if (ui.phase === 'closing') late += 0.08; }
-      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, late: Math.round(late) };
+      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, staff: `${S.staff.stocker}/${S.staff.cashier}`, late: Math.round(late) };
       act.nextDay();
       return out;
     }));
@@ -165,7 +265,8 @@ async function robot() {
   await browser.close();
 }
 
-const runs = await Promise.allSettled([player(), phone(), robot()]);
+const all = { player, phone, staff, music, robot }, only = process.argv.slice(2);
+const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));
 assert.deepEqual(errors, []);

@@ -1,11 +1,12 @@
 // The saved game and the money rules. No drawing in here.
-import { ITEMS, FURNITURE, ROOMS, LEVELS, GOALS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
+import { STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, GOALS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
 import { slotsOf } from './furniture.js';
 
 const KEY = 'magicShopSave_v1';
 const fresh = () => ({
   gold: START_GOLD, day: 1, fame: 0, room: 0, till: 0, sign: 0, wall: 'plaster', floor: 'oak',
   ownedPaint: ['plaster', 'oak'], prices: {}, news: -1, goal: 0, history: [], nextId: 3,
+  staff: { cashier: 0, stocker: 0 }, noRefill: {}, auto: false, music: true,
   stats: { healBought: 0, opened: 0, sold: 0, bestProfit: 0 },
   furniture: [
     { id: 1, type: 'counter', x: 5.5, z: 1, rot: 0 },
@@ -18,7 +19,7 @@ export const S = fresh();
 export function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d?.furniture) Object.assign(S, d, { stats: { ...S.stats, ...d.stats } });
+    if (d?.furniture) Object.assign(S, d, { stats: { ...S.stats, ...d.stats }, staff: { ...S.staff, ...d.staff } });
   } catch { /* no save, or storage is off: start fresh */ }
 }
 export function save() {
@@ -56,10 +57,28 @@ export function charm() {
   return Math.round(c);
 }
 
+// What each place on a display is for: whatever was last put there. The stocker refills by it.
+export const planOf = (f) => (f.plan ??= [...f.items]);
+export const wages = () => Object.entries(S.staff).reduce((n, [k, lv]) => n + (lv ? STAFF[k].wage[lv - 1] : 0), 0);
+export const gaps = (f) => planOf(f).filter((id, i) => id && !f.items[i] && !S.noRefill[id]).length;
+// The stocker fills up to n gaps, always leaving tonight's rent and wages in the till.
+export function refill(f, n) {
+  let cost = 0, count = 0;
+  const keep = room().rent + wages();
+  planOf(f).forEach((id, i) => {
+    if (count >= n || !id || f.items[i] || S.noRefill[id] || S.gold - ITEMS[id].cost < keep) return;
+    f.items[i] = id;
+    S.gold -= ITEMS[id].cost;
+    cost += ITEMS[id].cost;
+    count++;
+  });
+  return { cost, count };
+}
+
 export function addStock(id) {
   for (const f of displays(ITEMS[id].cat)) {
     const i = f.items.indexOf(null);
-    if (i >= 0) { f.items[i] = id; return true; }
+    if (i >= 0) { f.items[i] = id; planOf(f)[i] = id; return true; }
   }
   return false;
 }
@@ -114,8 +133,8 @@ export function checkGoals() {
 
 // Closes the books on a day.
 export function closeDay(log) {
-  const rent = room().rent, r = { day: S.day, ...log, rent, profit: log.revenue - log.cost - rent };
-  S.gold = Math.max(0, S.gold - rent);
+  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost - rent - pay };
+  S.gold = Math.max(0, S.gold - rent - pay);
   S.stats.bestProfit = Math.max(S.stats.bestProfit, r.profit);
   S.history.push({ day: r.day, profit: r.profit });
   if (S.history.length > 7) S.history.shift();

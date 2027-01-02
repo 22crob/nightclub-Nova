@@ -1,6 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, GOALS, DAY_LENGTH } from './data.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, goalValue, resale, restockList } from './state.js';
+import { STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, GOALS, DAY_LENGTH } from './data.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, goalValue, resale, restockList, wages } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,7 +45,8 @@ function stockPanel() {
         <div class="buy">${btn('buy', `Buy ${coin}${it.cost}`, { arg: id, arg2: 1, off: !free || S.gold < it.cost })}
           ${btn('buy', '+5', { arg: id, arg2: 5, off: !free || S.gold < it.cost, cls: 'small' })}</div>
         <div class="price"><span>Sell for</span>${btn('price', '−', { arg: id, arg2: -1, cls: 'small' })}<output>${coin}${priceOf(id)}</output>${btn('price', '+', { arg: id, arg2: 1, cls: 'small' })}
-          <em class="${tone}">${mood}</em></div></div>`;
+          <em class="${tone}">${mood}</em></div>
+        ${S.staff.stocker ? `<label class="auto"><input type="checkbox" data-act="auto-item" data-arg="${id}"${S.noRefill[id] ? '' : ' checked'}> Stocker keeps this filled</label>` : ''}</div>`;
     }).join('');
   }).join('');
   const again = restockList(), cost = again.reduce((n, [id, k]) => n + k * ITEMS[id].cost, 0);
@@ -90,7 +91,25 @@ function growPanel() {
     + `<p class="note">Every sale earns fame. Pricier goods earn more.</p>${btn('restart', 'Start a new shop', { cls: 'quiet' })}`;
 }
 
-const PANELS = { stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
+function staffPanel() {
+  const lv = level();
+  const rows = Object.entries(STAFF).map(([k, d]) => {
+    const at = S.staff[k], locked = !at && lv < d.level;
+    return `<div class="hire"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>${d.name}${at ? `, skill ${at}` : ''}</b><span>${d.about}</span>
+      <span>${at ? `${d.skill[at - 1]} ` : ''}Paid ${d.wage[Math.max(0, at - 1)]} a day.</span>
+      <div class="acts">${!at ? btn('hire', locked ? `Needs level ${d.level}` : `Hire for ${coin}${d.hire}`, { arg: k, cls: 'go', off: locked || S.gold < d.hire })
+        : (at < 3 ? btn('hire', `Train for ${coin}${fmt(d.train[at - 1])}`, { arg: k, cls: 'go', off: S.gold < d.train[at - 1] }) : '<span class="done">Fully trained</span>')
+          + btn('fire', 'Let go', { arg: k, cls: 'quiet' })}</div></div></div>`;
+  }).join('');
+  const both = S.staff.cashier && S.staff.stocker;
+  return rows + `<h3>Let the shop run itself</h3><p>${both
+    ? 'Your staff will open every morning on their own. You can still build, buy and change prices whenever you like.'
+    : 'Hire both a cashier and a stocker, and they can open the shop each day without you.'}</p>
+    ${btn('auto', S.auto ? 'Running itself. Tap to stop' : 'Start running itself', { cls: S.auto ? 'on wide' : 'go wide', off: !both })}
+    <p class="note">${wages() ? `Wages come to ${wages()} gold a day. ` : ''}The stocker spends your gold on refills, but always keeps enough for rent and wages.</p>`;
+}
+
+const PANELS = { staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
 
 export function render() {
   hud(ui.time ?? 0);
@@ -100,6 +119,8 @@ export function render() {
   for (const b of document.querySelectorAll('#dock [data-act=tab]')) b.classList.toggle('on', b.dataset.arg === ui.tab);
   $('open').textContent = ui.phase === 'prep' ? 'Open the shop' : ui.phase === 'closing' ? 'Closing…' : 'Close early';
   $('open').disabled = ui.phase === 'closing';
+  $('music').textContent = S.music ? 'Music on' : 'Music off';
+  $('music').setAttribute('aria-pressed', S.music);
   $('speed').textContent = `${ui.speed}× speed`;
   const panel = $('panel'), key = document.activeElement?.dataset?.k, body = $('panelBody'), top = body.scrollTop;
   panel.hidden = !ui.tab;
@@ -130,6 +151,7 @@ export function toast(text) {
   el.className = 'toast';
   el.textContent = text;
   $('toasts').append(el);
+  while ($('toasts').children.length > 2) $('toasts').firstChild.remove();
   setTimeout(() => el.remove(), 4200);
 }
 
@@ -141,14 +163,15 @@ export function report(r, leveled) {
   const line = (l, v, c = '') => `<div class="${c}"><span>${l}</span><b>${v < 0 ? '−' : ''}${coin}${fmt(Math.abs(v))}</b></div>`;
   $('reportCard').innerHTML = `<h2>Day ${r.day} is done</h2>
     <p class="big ${r.profit < 0 ? 'bad' : ''}">${r.profit < 0 ? 'Lost' : 'Profit'} ${coin}${fmt(Math.abs(r.profit))}</p>
-    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}</div>
+    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}${r.pay ? line('Wages', -r.pay) : ''}</div>
     <div class="chart" aria-label="Profit by day">${S.history.map((h) => `<div><em>${fmt(h.profit)}</em><i class="${h.profit < 0 ? 'bad' : ''}" style="height:${Math.max(3, (Math.abs(h.profit) / top) * 74)}px"></i><span>Day ${h.day}</span></div>`).join('')}</div></div>
     ${items.length ? `<div class="sold">${items.slice(0, 6).map(([id, c]) => `<figure><img src="${ui.thumbs[id]}" alt="${ITEMS[id].name}"><figcaption>${c}</figcaption></figure>`).join('')}</div>` : ''}
     <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}
     ${r.goals.map((g) => `<p><b>Goal done:</b> ${g.text}. You earned ${coin}${g.gold}</p>`).join('')}
+    ${r.restocked ? `<p>Your stocker put out ${r.restocked} goods for ${coin}${fmt(r.restockCost)}.</p>` : ''}
     ${r.gift ? `<p>Your aunt heard it was a hard day and sent ${r.gift} gold.</p>` : ''}
     ${leveled ? `<h3>Your shop is now level ${leveled}: ${TITLES[leveled - 1]}</h3><div class="soon">${[...Object.entries(ITEMS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level > r.levelBefore && d.level <= leveled).map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : ''}
-    ${btn('nextDay', `Start day ${S.day}`, { cls: 'go wide' })}`;
+    ${btn('nextDay', `Start day ${S.day}`, { cls: 'go wide' })}${S.auto ? btn('stopAuto', 'Stop running itself', { cls: 'quiet' }) : ''}`;
   $('report').hidden = false;
   $('reportCard').scrollTop = 0;
   $('reportCard').querySelector('.go').focus({ preventScroll: true });
