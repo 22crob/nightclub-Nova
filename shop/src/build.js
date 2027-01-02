@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let seed = 7;
+export const reseed = (n) => { seed = n; }; // same seed, same planks and stones
 export const rnd = (a = 0, b = 1) => {
   seed = (seed * 16807) % 2147483647;
   return a + (b - a) * (seed / 2147483647);

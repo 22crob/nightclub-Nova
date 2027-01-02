@@ -5,12 +5,16 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadModels } from './models.js';
-import { buildRoom, paneMat } from './room.js';
+import { buildRoom, buildOutside, paneMat } from './room.js';
+import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
+import { Nav, whyNot, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
+import { ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, checkGoals, closeDay, restockList } from './state.js';
+import { ui, render, hud, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -18,125 +22,425 @@ document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color();
-scene.fog = new THREE.Fog(0, 30, 62);
-const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 150);
-camera.position.set(15, 14.5, 19);
+scene.fog = new THREE.Fog(0, 30, 70);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 160);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(-0.3, 1, -0.3);
-controls.enableDamping = true;
-controls.minDistance = 7;
-controls.maxDistance = 46;
-controls.minPolarAngle = 0.25;
-controls.maxPolarAngle = 1.38;
-controls.maxTargetRadius = 7;
+Object.assign(controls, { enableDamping: true, minDistance: 6, maxDistance: 50, minPolarAngle: 0.2, maxPolarAngle: 1.38 });
 
 const hemi = new THREE.HemisphereLight();
 const sun = new THREE.DirectionalLight();
-sun.position.set(9, 17, 11);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -17, right: 14, top: 14, bottom: -14, far: 50 });
+Object.assign(sun.shadow.camera, { left: -18, right: 16, top: 15, bottom: -15, far: 60 });
 sun.shadow.normalBias = 0.04;
-scene.add(hemi, sun);
+sun.position.set(17, 18, 18);
+sun.target.position.set(7, 0, 6);
+scene.add(hemi, sun, sun.target);
 
-const composer = new EffectComposer(renderer,
-  new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+// A fixed set of lamps, handed out to whatever glows. (Changing how many
+// lights exist makes the browser rebuild every material, which stutters.)
+const lamps = Array.from({ length: 9 }, () => {
+  const l = new THREE.PointLight(0xff9a45, 0, 10, 1.7);
+  l.userData = { power: 0, t: Math.random() * 9 };
+  scene.add(l);
+  return l;
+});
+
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.4, 0.5, 1);
-composer.addPass(bloom);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.5, 1));
 composer.addPass(new OutputPass());
 
-const LOOKS = {
-  night: { sky: 0x1b1a38, hemi: [0x8d8fe0, 0x5a3a3a, 1.15], sun: [0x9db2ff, 1.1], glow: 1, pane: 0x3c55b0, label: 'Switch to day' },
-  day: { sky: 0xa9d4e8, hemi: [0xdcefff, 0x9a7a58, 1.9], sun: [0xffe9c4, 2.9], glow: 0.35, pane: 0xcdeeff, label: 'Switch to night' },
-};
-let look;
-function setLook(name) {
-  look = LOOKS[name];
-  look.name = name;
-  scene.background.set(look.sky);
-  scene.fog.color.set(look.sky);
-  hemi.color.set(look.hemi[0]);
-  hemi.groundColor.set(look.hemi[1]);
-  hemi.intensity = look.hemi[2];
-  sun.color.set(look.sun[0]);
-  sun.intensity = look.sun[1];
-  paneMat.color.set(look.pane);
-  $('time').textContent = look.label;
+// Morning to night, blended by how far the day has gone.
+const DAY = { sky: 0xa9d4e8, up: 0xdcefff, down: 0x9a7a58, h: 1.9, sun: 0xffe9c4, s: 2.8, glow: 0.35, pane: 0xcdeeff };
+const DUSK = { sky: 0xd98a6a, up: 0xffcfa8, down: 0x7a5048, h: 1.5, sun: 0xffa865, s: 2.2, glow: 0.7, pane: 0xffb98a };
+const NIGHT = { sky: 0x1b1a38, up: 0x8d8fe0, down: 0x5a3a3a, h: 1.15, sun: 0x9db2ff, s: 1.1, glow: 1, pane: 0x3c55b0 };
+let glow = 1;
+function light(k) {
+  const [a, b, f] = k < 0.6 ? [DAY, DUSK, Math.max(0, (k - 0.25) / 0.35)] : [DUSK, NIGHT, Math.min(1, (k - 0.6) / 0.3)];
+  const mix = (c, key) => c.set(a[key]).lerp(new THREE.Color(b[key]), f), num = (key) => a[key] + (b[key] - a[key]) * f;
+  mix(scene.background, 'sky'); scene.fog.color.copy(scene.background);
+  mix(hemi.color, 'up'); mix(hemi.groundColor, 'down'); hemi.intensity = num('h');
+  mix(sun.color, 'sun'); sun.intensity = num('s');
+  mix(paneMat.color, 'pane');
+  glow = num('glow');
 }
-setLook('night');
-$('time').onclick = () => setLook(look.name === 'night' ? 'day' : 'night');
 
 function resize() {
   const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(w, h);
   camera.aspect = w / h;
-  // tall phone screens need a wider view to fit the room in
-  camera.fov = camera.aspect < 1.3 ? Math.min(62, 32 * (1.3 / camera.aspect) ** 0.8) : 32;
+  camera.fov = camera.aspect < 1.2 ? Math.min(64, 32 * (1.2 / camera.aspect) ** 0.8) : 32;
+  // keep the shop in the part of the screen the open panel leaves free
+  const wide = w > 1000, open = !!ui.tab && !$('panel').hidden;
+  if (open) camera.setViewOffset(w, h, wide ? 200 : 0, wide ? 0 : h * 0.24, w, h);
+  else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
-resize();
 
-// Speech bubbles and coin pops are page elements that follow a person's head.
+function lookAtShop() {
+  const { w, d } = room(), far = 8.5 + (w + d) * 0.95;
+  controls.target.set(w / 2, 0.9, d / 2);
+  controls.maxTargetRadius = (w + d) / 3;
+  controls.cursor.copy(controls.target);
+  camera.position.copy(controls.target).add(new THREE.Vector3(0.52, 0.52, 0.66).normalize().multiplyScalar(far));
+}
+
+// Speech bubbles and coin pops follow a person's head.
 const tags = [];
+const drop = (x) => { x.el.remove(); tags.splice(tags.indexOf(x), 1); };
 function tag(p, cls, text, life) {
+  if (cls === 'bubble') tags.filter((x) => x.p === p && x.cls === cls).forEach(drop);
   const el = document.createElement('div');
   el.className = cls;
   el.textContent = text;
   document.body.append(el);
   tags.push({ el, p, cls, life, age: 0 });
 }
-const drop = (x) => { x.el.remove(); tags.splice(tags.indexOf(x), 1); };
-const ui = {
-  say: (p, text) => tag(p, 'bubble', text, 8),
-  hush: (p) => tags.filter((x) => x.p === p && x.cls === 'bubble').forEach(drop),
-  sale(p, gold, sold) {
-    tag(p, 'coin', `+${p.price} gold`, 1.8);
-    $('gold').textContent = `${gold.toLocaleString('en-US')} gold`;
-    $('sold').textContent = `${sold} ${sold === 1 ? 'item' : 'items'} sold`;
-  },
-};
 const v = new THREE.Vector3();
-function ageTags(dt) {
-  for (const x of [...tags]) if ((x.age += dt) > x.life) drop(x);
-}
 function moveTags() {
   for (const x of tags) {
-    v.copy(x.p.pos).setY(x.cls === 'coin' ? 3 + x.age * 0.7 : 3.05).project(camera);
-    const half = x.el.offsetWidth / 2 + 8;
-    const sx = Math.max(half, Math.min(innerWidth - half, (v.x * 0.5 + 0.5) * innerWidth));
-    x.el.style.transform = `translate(${sx}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
+    v.copy(x.p.pos).setY(x.cls === 'coin' ? 3 + x.age * 0.7 : 2.9).project(camera);
+    x.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
     if (x.cls === 'coin') x.el.style.opacity = Math.min(1, (x.life - x.age) * 2);
   }
 }
 
+// A small two-note chime for each sale.
+let audio;
+function chime() {
+  if (!audio || audio.state !== 'running') return;
+  [880, 1320].forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + i * 0.07;
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.07, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+    o.connect(g).connect(audio.destination);
+    o.start(at);
+    o.stop(at + 0.32);
+  });
+}
+addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); audio.resume(); } catch { /* no sound here */ } });
+
 await loadModels();
-const room = buildRoom(scene);
-const shop = new Shop(scene, ui);
-let t = 0;
+
+// Small pictures of every item and piece, drawn once with the real models.
+function makeThumbs() {
+  const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 60), box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3();
+  const key = new THREE.DirectionalLight(0xfff0d8, 3);
+  key.position.set(3, 5, 6);
+  s.add(key, new THREE.HemisphereLight(0xffffff, 0xb08a68, 2));
+  const old = renderer.getClearAlpha();
+  renderer.setPixelRatio(1);
+  renderer.setSize(168, 168);
+  renderer.setClearColor(0, 0);
+  const shot = (id, o, dir) => {
+    s.add(o);
+    box.setFromObject(o).getCenter(mid);
+    const r = box.getSize(size).length() / 2;
+    cam.position.copy(mid).addScaledVector(dir.normalize(), (r / Math.sin((12 * Math.PI) / 180)) * 0.92);
+    cam.lookAt(mid);
+    renderer.render(s, cam);
+    ui.thumbs[id] = renderer.domElement.toDataURL();
+    o.removeFromParent();
+  };
+  for (const id of Object.keys(ITEMS)) {
+    const o = modelOf(id), g = new THREE.Group();
+    if (ITEMS[id].cat === 'weapon' || ITEMS[id].cat === 'long' || id === 'wand') o.rotation.z = -0.7;
+    if (id === 'xbow' || id === 'siege') o.rotation.set(Math.PI / 2.6, 0, 0);
+    g.add(o);
+    shot(id, g, new THREE.Vector3(id === 'book' ? 1 : 0.25, 0.25, 1));
+  }
+  for (const type of Object.keys(FURNITURE)) {
+    const g = buildPiece(type);
+    shot(type, g, new THREE.Vector3(0.6, FURNITURE[type].flat ? 1.6 : 0.55, 1));
+    dispose(g);
+  }
+  renderer.setClearColor(0, old);
+}
+makeThumbs();
+
+// ---- the shop in the scene ----
+load();
+buildOutside(scene);
+const pieces = new Map(); // record -> group
+let shell, hold = null, picked = null;
+
+const say = (p, text, life) => tag(p, 'bubble', text, life);
+const shop = new Shop(scene, {
+  say,
+  hush: (p) => tags.filter((x) => x.p === p && x.cls === 'bubble').forEach(drop),
+  stock: (rec) => { syncGoods(pieces.get(rec), rec); if (ui.tab === 'stock') render(); },
+  sale(p, total) { tag(p, 'coin', `+${total}`, 1.8); chime(); goals(); hud(shop.time); if (ui.tab) render(); },
+  dayOver(log) {
+    const r = closeDay(log);
+    r.levelBefore = levelAtOpen;
+    r.goals = checkGoals();
+    ui.phase = 'report';
+    ui.tab = null;
+    save();
+    refresh();
+    report(r, level() > levelAtOpen ? level() : 0);
+  },
+});
+let levelAtOpen = 1;
+
+function goals() {
+  for (const g of checkGoals()) toast(`Goal done: ${g.text}. +${g.gold} gold`);
+}
+
+function rebuildRoom() {
+  shell?.remove();
+  shell = buildRoom(scene, room(), WALLS[S.wall].color, FLOORS[S.floor]);
+}
+function pose(g, rec) { g.position.set(rec.x, 0, rec.z); g.rotation.y = (rec.rot * Math.PI) / 2; }
+function arrange() { // match the scene to the records
+  for (const [rec, g] of pieces) if (!S.furniture.includes(rec)) { dispose(g); pieces.delete(rec); }
+  for (const rec of S.furniture) {
+    if (!pieces.has(rec)) { const g = buildPiece(rec.type); g.userData.rec = rec; scene.add(g); pieces.set(rec, g); }
+    pose(pieces.get(rec), rec);
+    syncGoods(pieces.get(rec), rec);
+  }
+  shop.setNav(new Nav(room(), S.furniture));
+  placeLamps();
+}
+function placeLamps() {
+  const { w, d } = room(), list = shell.sconces.map((x) => [x, 3.5, 1.1, 20, 9, 0xff9a45]);
+  list.push([w * 0.5, 5.4, d * 0.75, 30 + w * 1.6, 9 + w * 0.4, 0xffc690], [-2.6, 3.4, 6.4, 24, 9, 0xff9a45]);
+  for (const f of S.furniture) {
+    const l = lightOf(f.type);
+    if (!l) continue;
+    const p = toFloor(f, l[0], l[2]);
+    list.push([p.x, l[1], p.z, l[3], l[4], l[5]]);
+  }
+  lamps.forEach((l, i) => {
+    const q = list[i];
+    l.userData.power = q ? q[3] : 0;
+    if (q) { l.position.set(q[0], q[1], q[2]); l.distance = q[4]; l.color.set(q[5]); }
+  });
+}
+function refresh() { arrange(); render(); resize(); }
+
+// ---- placing and moving furniture ----
+const mark = new THREE.Mesh(new THREE.BoxGeometry(1, 0.02, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }));
+mark.visible = false;
+scene.add(mark);
+function showMark(rec, color) {
+  mark.visible = !!rec;
+  if (!rec) return;
+  const [w, d] = footprint(rec);
+  mark.scale.set(w, 1, d);
+  mark.position.set(rec.x, 0.07, rec.z);
+  mark.material.color.set(color);
+}
+function others() { return S.furniture.filter((f) => f !== hold?.from); }
+function updateHold() {
+  hold.problem = whyNot(room(), others(), hold.rec);
+  pose(hold.group, hold.rec);
+  showMark(hold.rec, hold.problem ? 0xff4a3c : 0x5dff7a);
+  actionBar('hold', hold.rec, hold.problem, !hold.from);
+}
+function takeInHand(type, from) {
+  letGo();
+  pick(null);
+  const rec = from ? { ...from } : { type, x: room().w / 2, z: room().d / 2, rot: 0 };
+  if (FURNITURE[type].cat && !from) rec.items = Array(slotsOf(type)).fill(null);
+  const group = from ? pieces.get(from) : buildPiece(type);
+  if (!from) scene.add(group);
+  hold = { rec, from, group };
+  if (!from) { // start somewhere it fits, close to the middle
+    const { w, d } = room(), spots = [];
+    for (let x = 0.5; x < w; x += 0.5) for (let z = 0.5; z < d; z += 0.5) spots.push([x, z]);
+    spots.sort((a, b) => Math.hypot(a[0] - w / 2, a[1] - d / 2) - Math.hypot(b[0] - w / 2, b[1] - d / 2));
+    const fit = spots.find(([x, z]) => !whyNot(room(), others(), { ...rec, x, z }));
+    if (fit) [rec.x, rec.z] = fit;
+  }
+  if (innerWidth <= 1000) ui.tab = null; // the sheet would cover the floor on a phone
+  render();
+  resize();
+  updateHold();
+}
+function letGo() {
+  if (!hold) return;
+  if (hold.from) pose(hold.group, hold.from); else dispose(hold.group);
+  hold = null;
+  showMark(null);
+  actionBar(null);
+}
+function putDown() {
+  if (!hold || hold.problem) return;
+  const { rec, from, group } = hold;
+  if (from) Object.assign(from, { x: rec.x, z: rec.z, rot: rec.rot });
+  else {
+    const cost = FURNITURE[rec.type].cost;
+    if (S.gold < cost) return;
+    S.gold -= cost;
+    rec.id = S.nextId++;
+    S.furniture.push(rec);
+    group.userData.rec = rec;
+    pieces.set(rec, group);
+  }
+  hold = null;
+  showMark(null);
+  actionBar(null);
+  changed();
+}
+function pick(rec) {
+  picked = rec;
+  showMark(rec, 0xffcf5a);
+  actionBar(rec && 'pick', rec);
+}
+function changed() { goals(); save(); refresh(); }
+
+const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
+function aim(e) { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); }
+function follow(e) {
+  aim(e);
+  if (!ray.ray.intersectPlane(floor, spot)) return;
+  const { w, d } = room(), [fw, fd] = footprint(hold.rec), snap = (x, max, s) => Math.max(s / 2, Math.min(max - s / 2, Math.round(x * 2) / 2));
+  const x = snap(spot.x, w, fw), z = snap(spot.z, d, fd);
+  if (x !== hold.rec.x || z !== hold.rec.z) { hold.rec.x = x; hold.rec.z = z; updateHold(); }
+}
+let down = null;
+const canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; });
+canvas.addEventListener('pointermove', (e) => { if (hold && e.pointerType === 'mouse' && !e.buttons) follow(e); });
+canvas.addEventListener('pointerup', (e) => {
+  if (!down || e.button || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) return;
+  down = null;
+  if (ui.phase !== 'prep') return;
+  if (hold) { follow(e); if (e.pointerType === 'mouse') putDown(); return; }
+  aim(e);
+  const hit = ray.intersectObjects([...pieces.values()], true)[0];
+  let o = hit?.object;
+  while (o && !o.userData.rec) o = o.parent;
+  pick(o?.userData.rec ?? null);
+});
+
+function turn() {
+  if (hold) { hold.rec.rot = (hold.rec.rot + 1) % 4; updateHold(); return; }
+  if (!picked) return;
+  const next = { ...picked, rot: (picked.rot + 1) % 4 };
+  const rest = S.furniture.filter((f) => f !== picked);
+  // skip directions that don't fit where it stands
+  for (let i = 0; i < 3 && whyNot(room(), rest, next); i++) next.rot = (next.rot + 1) % 4;
+  if (next.rot === picked.rot) { toast('No room to turn it here. Try moving it first.'); return; }
+  picked.rot = next.rot;
+  changed();
+  pick(picked);
+}
+
+function pay(cost) { if (S.gold < cost) return false; S.gold -= cost; return true; }
+function paint(kind, set, key) {
+  if (!S.ownedPaint.includes(key)) { if (!pay(set[key].cost)) return; S.ownedPaint.push(key); }
+  S[kind] = key;
+  rebuildRoom();
+  changed();
+}
+
+const act = {
+  tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; render(); resize(); },
+  close() { ui.tab = null; render(); resize(); },
+  cat(a) { ui.buildCat = a; render(); },
+  buy(id, n) { if (buyStock(id, +n)) { for (const [rec, g] of pieces) syncGoods(g, rec); goals(); save(); render(); } },
+  again() {
+    for (const [id, n] of restockList()) {
+      const got = buyStock(id, n);
+      S.lastSold[id] -= got;
+    }
+    for (const [rec, g] of pieces) syncGoods(g, rec);
+    goals();
+    save();
+    render();
+  },
+  price(id, dir) {
+    const p = priceOf(id), step = Math.max(1, Math.round(ITEMS[id].base * 0.05));
+    S.prices[id] = Math.max(1, p + step * dir);
+    save();
+    render();
+  },
+  place(type) { takeInHand(type); },
+  drop: putDown,
+  turn,
+  move() { const r = picked; takeInHand(r.type, r); },
+  cancel() { letGo(); pick(null); render(); },
+  sell() { const r = picked; pick(null); sellFurniture(r); changed(); },
+  wall: (k) => paint('wall', WALLS, k),
+  floor: (k) => paint('floor', FLOORS, k),
+  room() { if (ROOMS[S.room + 1] && pay(ROOMS[S.room + 1].cost)) { S.room++; rebuildRoom(); lookAtShop(); changed(); toast('The walls are moved and the paint is dry. Enjoy the space!'); } },
+  till() { if (S.till < 3 && pay(TILL.costs[S.till])) { S.till++; changed(); } },
+  sign() { if (S.sign < 3 && pay(SIGN.costs[S.sign])) { S.sign++; changed(); } },
+  speed() { ui.speed = { 1: 2, 2: 4, 4: 1 }[ui.speed]; render(); },
+  open() {
+    if (ui.phase === 'open') { shop.closeDoors(); ui.phase = 'closing'; render(); return; }
+    if (ui.phase !== 'prep') return;
+    if (!S.furniture.some((f) => f.items?.some(Boolean))) { toast('Your shelves are empty. Buy some stock first.'); ui.tab = 'stock'; render(); resize(); return; }
+    letGo();
+    pick(null);
+    ui.tab = null;
+    levelAtOpen = level();
+    shop.openDoors();
+    ui.phase = 'open';
+    goals();
+    render();
+    resize();
+  },
+  nextDay() { hideReport(); ui.phase = 'prep'; shop.time = 0; ui.tab = 'stock'; render(); resize(); },
+  restart(a, b, el) {
+    if (ui.phase !== 'prep') return toast('Finish the day first.');
+    if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'This erases your shop. Tap again to start over.'; return; }
+    reset();
+    rebuildRoom();
+    lookAtShop();
+    ui.tab = 'stock';
+    refresh();
+  },
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (b && !b.disabled) act[b.dataset.act](b.dataset.arg, b.dataset.arg2, b);
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'r' || e.key === 'R') turn();
+  if (e.key === 'Escape') { if (hold || picked) act.cancel(); else if (ui.tab) act.close(); }
+});
+
+let t = 0, shown = 0;
 function step(dt) {
   t += dt;
-  shop.update(dt, t);
-  ageTags(dt);
-  const open = shop.doorWanted() ? 1.75 : 0;
-  room.hinge.rotation.y += (open - room.hinge.rotation.y) * Math.min(1, dt * 5);
+  shop.update(dt);
+  if (ui.phase === 'open' && !shop.open) { ui.phase = 'closing'; render(); }
+  for (const x of [...tags]) if ((x.age += dt / ui.speed) > x.life) drop(x);
+  shell.hinge.rotation.y += ((shop.doorWanted() ? 1.75 : 0) - shell.hinge.rotation.y) * Math.min(1, dt * 5);
 }
-// Start with the shop already busy.
-for (let i = 0; i < 260; i++) step(0.05);
-
-const clock = new THREE.Clock();
 function draw() {
+  const k = ui.phase === 'prep' ? 0 : ui.phase === 'open' ? shop.time / DAY_LENGTH : 1;
+  shown += (k - shown) * 0.06;
+  light(shown);
   controls.update();
-  room.update(t, camera, look.glow);
+  shell.update(camera);
+  for (const m of moving) m.userData.tick(t);
+  for (const l of lamps) l.intensity = l.userData.power * glow * (1 + Math.sin(t * 8 + l.userData.t * 5) * 0.05);
+  $('clock').style.width = `${Math.min(100, k * 100)}%`;
   moveTags();
   composer.render();
 }
+
+rebuildRoom();
+lookAtShop();
+if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
+refresh();
+const clock = new THREE.Clock();
+window.__shop = { S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, data: { ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (!window.__shop.paused) { step(dt); draw(); }
+  if (window.__shop.paused) return;
+  for (let i = 0; i < ui.speed; i++) step(dt);
+  draw();
 });
 $('loading').remove();
-window.__shop = { shop, step, draw, camera, controls, setLook, renderer, paused: false };

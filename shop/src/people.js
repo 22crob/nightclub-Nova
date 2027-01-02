@@ -1,46 +1,26 @@
-// The shopkeeper and the customers: come in, browse, queue, pay, leave.
+// The shopkeeper and the customers: come in, choose, judge the price, queue, pay, leave.
 import * as THREE from 'three';
-import { makeChar, makeItem, clips } from './models.js';
-import { makePotion } from './build.js';
-import { DOOR } from './room.js';
-import { findPath, isFree } from './walk.js';
+import { makeChar, clips } from './models.js';
+import { modelOf } from './furniture.js';
+import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL } from './data.js';
+import { S, level, charm, priceOf, wanted, unlocked, displays, room } from './state.js';
+import { DOOR, STREET_X, toFloor } from './walk.js';
 
-const PI = Math.PI;
-// Where people stand to browse, and which way they face (0 = toward the front).
-const SPOTS = {
-  weapons: [[-5.8, -4.4, PI], [-3.7, -4.4, PI], [-1.6, -4.4, PI]],
-  magic: [[-3.7, 1.9, PI], [-2.0, 1.9, PI], [-2.9, -1.1, 0]],
-  potions: [[0.9, 5.0, PI], [2.3, 5.0, PI]],
-  barrels: [[5.6, 2.5, PI / 2], [5.6, 3.9, PI / 2]],
+const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
+const KINDS = { K: 'Knight', B: 'Barbarian', M: 'Mage', R: 'Rogue', H: 'Rogue_Hooded' };
+const LINES = {
+  ale: ['This one is ale, yes?', 'For courage. Mostly.'], heal: ['A healing potion, please.', 'I bruise easily.'],
+  dagger: ['A dagger. For… cheese.', 'You never saw me.'], mana: ['Blue. It has to be blue.', 'I ran dry mid-duel.'],
+  round: ['My old one got eaten.', 'Nice and round.'], sword: ['I need a sword. Swamp troll.', 'Pointy. Good.'],
+  wand: ['My last wand exploded.', 'It tingles!'], cure: ['Does this cure mushrooms?', 'Quickly, please.'],
+  axe: ['Small axe. Cute.', 'For wood. Sure.'], book: ['Is this safe to open?', 'I promise to read it quietly.'],
+  bow: ['A bow for the north woods.', 'Lovely string.'], vanish: ['No questions about this one.', 'Soon you will not see me.'],
+  crest: ['My crest! Close enough.', 'Very noble.'], xbow: ['Got anything quieter?', 'Click. Thunk. Perfect.'],
+  staff: ['This staff hums. I love it.', 'It chose me.'], greataxe: ['BIG axe.', 'Finally, a real one.'],
+  dragon: ['Dragon-proof, you say?', 'Can I return it if I burn?'], hero: ['The one from the songs!', 'Destiny, at last.'],
+  siege: ['This is for a castle.', 'I will need a cart.'],
 };
-const QUEUE = [[4.6, -0.85], [4.6, 0.6], [4.6, 2.0]];
-
-const KINDS = [
-  { model: 'Knight', wants: [
-    ['weapons', 'sword_1handed', 60, 'I need a sword. Swamp troll.'],
-    ['weapons', 'shield_badge_color', 45, 'Something dragon-proof, please.'],
-    ['potions', 'potion:red', 20, 'A healing potion. Make it two.']] },
-  { model: 'Barbarian', wants: [
-    ['weapons', 'axe_2handed', 85, 'BIG axe. How much?'],
-    ['potions', 'potion:amber', 25, 'This one is ale, yes?'],
-    ['weapons', 'shield_round_barbarian', 40, 'Shield. Old one got eaten.']] },
-  { model: 'Mage', wants: [
-    ['barrels', 'staff', 120, 'This staff hums. I love it.'],
-    ['magic', 'spellbook_closed', 70, 'Is this book safe to open?'],
-    ['magic', 'wand', 55, 'My last wand exploded.'],
-    ['potions', 'potion:blue', 30, 'Blue. It has to be blue.']] },
-  { model: 'Rogue', wants: [
-    ['weapons', 'dagger', 35, 'A dagger. For… cheese.'],
-    ['barrels', 'bow_withString', 65, 'A bow for the north woods.'],
-    ['potions', 'potion:green', 25, 'Does this cure poison?']] },
-  { model: 'Rogue_Hooded', wants: [
-    ['weapons', 'dagger', 35, 'You never saw me.'],
-    ['barrels', 'crossbow_1handed', 75, 'Got anything quieter?'],
-    ['potions', 'potion:purple', 40, 'No questions about the purple one.']] },
-];
-
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const WALK = 2.1;
 
 class Person {
   constructor(scene, model) {
@@ -60,22 +40,21 @@ class Person {
     a.reset().setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     a.clampWhenFinished = once;
     a.timeScale = speed;
-    a.fadeIn(0.2).play();
+    if (this.cur) a.fadeIn(0.2);
+    a.play();
     if (this.cur && this.cur !== a) this.cur.fadeOut(0.2);
     this.cur = a;
     this.clip = name;
   }
 
-  go(x, z, face) {
-    this.path = findPath(this.pos, { x, z });
+  go(nav, { x, z, face }) {
+    this.path = nav.path(this.pos, { x, z });
     this.goalFace = face;
   }
 
-  // Returns true once the person has arrived.
-  move(dt, others) {
+  move(dt, others, nav) {
     if (this.path.length) {
-      const t = this.path[0], dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz);
-      const step = WALK * dt;
+      const t = this.path[0], dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz), step = WALK * dt;
       if (d <= step) {
         this.pos.x = t.x; this.pos.z = t.z;
         this.path.shift();
@@ -83,16 +62,15 @@ class Person {
         let vx = dx / d, vz = dz / d;
         for (const o of others) { // step aside for each other
           const ox = this.pos.x - o.pos.x, oz = this.pos.z - o.pos.z, od = Math.hypot(ox, oz);
-          if (o === this || od > 1.2 || od < 0.01) continue;
-          const k = (1.2 - od) * 1.1;
+          if (o === this || od > 1.1 || od < 0.01) continue;
+          const k = (1.1 - od) * 1.1;
           vx += (ox / od - oz / od) * k; vz += (oz / od + ox / od) * k;
         }
         const nx = this.pos.x + vx * step, nz = this.pos.z + vz * step;
-        if (isFree(nx, nz)) { this.pos.x = nx; this.pos.z = nz; }
-        else { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; }
-        this.face = Math.atan2(vx, vz);
+        if (nav.free(nx, nz) && nav.clear({ x: nx, z: nz }, t)) { this.pos.x = nx; this.pos.z = nz; this.face = Math.atan2(vx, vz); }
+        else { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; this.face = Math.atan2(dx, dz); }
       }
-      this.play('Walking_A', { speed: 1.15 });
+      this.play('Walking_A', { speed: 1.2 });
     } else {
       if (this.clip === 'Walking_A') this.play('Idle_A');
       if (this.goalFace !== undefined) this.face = this.goalFace;
@@ -102,113 +80,225 @@ class Person {
     return !this.path.length;
   }
 
-  hold(item) {
+  hold(id) {
     const hand = this.obj.getObjectByName('handslotr');
     hand.clear();
-    if (!item) return;
-    const [kind, key] = item.split(':');
-    const o = key ? makePotion(key) : makeItem(kind);
-    if (key) o.position.y = -0.15;
+    if (!id) return;
+    const o = modelOf(id);
+    if (ITEMS[id].cat === 'potion') o.position.y = -0.15;
     hand.add(o);
   }
 }
 
 export class Shop {
-  constructor(scene, ui) {
-    this.scene = scene;
-    this.ui = ui;
-    this.people = [];
-    this.gold = 0;
-    this.sold = 0;
-    this.nextArrival = 0;
-    this.lastKind = null;
+  // on: say, hush, pop, sale, stock, dayOver
+  constructor(scene, on) {
+    Object.assign(this, { scene, on, people: [], open: false, time: 0 });
     this.keeper = new Person(scene, 'Ranger');
     for (const n of ['Ranger_Cape', 'Ranger_Quiver']) this.keeper.obj.getObjectByName(n).visible = false;
-    this.keeper.pos.set(4.6, 0.4, -3.45); // up on the step behind the counter
   }
 
-  arrive(x = -19) {
-    let kind;
-    do kind = pick(KINDS); while (kind === this.lastKind);
-    const wants = kind.wants.filter(([area]) => this.freeSpot(area));
-    if (!wants.length) return null;
-    this.lastKind = kind;
-    const p = new Person(this.scene, kind.model);
-    p.pos.set(x, 0, DOOR.z);
+  setNav(nav) {
+    this.nav = nav;
+    const c = S.furniture.find((f) => f.type === 'counter');
+    if (!c) return;
+    const p = toFloor(c, 0, -0.35);
+    this.keeper.pos.set(p.x, 0.4, p.z);
+    this.keeper.face = this.keeper.obj.rotation.y = (c.rot * PI) / 2;
+  }
+
+  openDoors() {
+    this.open = true;
+    this.time = 0;
+    this.next = 0.5;
+    this.charm = charm();
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0 };
+    S.stats.opened++;
+  }
+
+  arrivalGap() {
+    const pull = (1 + 0.22 * (level() - 1)) * (1 + SIGN.more * S.sign) * (1 + this.charm / 160);
+    return Math.max(1.6, ARRIVAL / pull) * (0.6 + Math.random() * 0.8);
+  }
+
+  arrive() {
+    const kinds = Object.keys(KINDS).filter((k) => k !== this.lastKind);
+    const kind = this.lastKind = pick(kinds);
+    const p = new Person(this.scene, KINDS[kind]);
+    Object.assign(p, { kind, bag: [], wait: 0, tries: 0 });
+    p.pos.set(STREET_X, 0, DOOR.z);
     p.obj.rotation.y = p.face = PI / 2;
-    [p.area, p.item, p.price, p.line] = pick(wants);
-    p.spot = this.freeSpot(p.area);
-    p.state = 'browse';
-    p.go(...p.spot);
     this.people.push(p);
-    return p;
+    this.log.visitors++;
+    this.choose(p);
   }
 
-  freeSpot(area) {
-    return pick(SPOTS[area].filter((s) => !this.people.some((p) => p.spot === s)));
+  // Pick something they'd like, leaning toward what the news has them wanting.
+  choose(p, inStockOnly = false) {
+    const inStock = new Set(displays().flatMap((f) => f.items));
+    const likes = Object.keys(ITEMS).filter((id) => unlocked(ITEMS[id]) && ITEMS[id].fans.includes(p.kind) && !p.bag.includes(id));
+    // people know roughly what you sell: mostly things on show, sometimes not
+    const pool = likes.flatMap((id) => {
+      const n = inStock.has(id) ? 4 : inStockOnly ? 0 : 1;
+      return Array(n * (wanted(id) ? 4 : 1)).fill(id);
+    });
+    const id = pick(pool);
+    if (!id) {
+      if (p.bag.length) return this.join(p);
+      return this.giveUp(p, 'stock', likes.length ? 'Nothing for me here.' : 'I like the place. Nothing for me yet.', true);
+    }
+    const spots = S.furniture.filter((f) => f.items?.includes(id)).flatMap((f) => (this.nav.stands.get(f) ?? []).map((s) => ({ ...s, f })));
+    if (!spots.length) return this.giveUp(p, 'stock', `No ${ITEMS[id].name.toLowerCase()}?`, true);
+    const free = spots.filter((s) => !this.people.some((o) => o !== p && o.spot && Math.hypot(o.spot.x - s.x, o.spot.z - s.z) < 0.5));
+    p.want = id;
+    p.spot = pick(free.length ? free : spots);
+    p.state = 'browse';
+    p.go(this.nav, p.spot);
   }
 
-  queue() { return this.people.filter((p) => p.state === 'queue' || p.state === 'pay').sort((a, b) => a.joined - b.joined); }
+  giveUp(p, why, line, stepIn = false) {
+    if (!p.bag.length) this.log.lost[why]++;
+    p.spot = null;
+    if (stepIn && p.pos.x < 1) { // come inside, look round, then say so
+      p.state = 'peek';
+      p.line = line;
+      p.go(this.nav, { x: 1.5, z: DOOR.z, face: PI / 2 });
+      return;
+    }
+    this.on.say(p, line, 3.5);
+    this.leave(p);
+  }
 
-  update(dt, t) {
-    this.nextArrival -= dt;
-    if (this.nextArrival <= 0) {
-      if (this.people.length < 6) this.arrive();
-      this.nextArrival = 3.5 + Math.random() * 4;
-    }
-    for (const p of [...this.people]) {
-      const there = p.move(dt, this.people);
-      p.wait = (p.wait ?? 0) - dt;
-      if (p.state === 'browse' && there) {
-        p.state = 'look';
-        p.wait = 1.5 + Math.random() * 2;
-        p.play('Idle_B');
-      } else if (p.state === 'look' && p.wait <= 0) {
-        p.state = 'grab';
-        p.play('Interact', { once: true });
-        p.wait = clips.Interact.duration;
-      } else if (p.state === 'grab') {
-        if (!p.has && p.wait < clips.Interact.duration * 0.5) { p.hold(p.item); p.has = true; }
-        if (p.wait <= 0 && this.queue().length < QUEUE.length) {
-          p.state = 'queue';
-          p.joined = t;
-          p.spot = null;
-        } else if (p.wait <= 0) p.play('Idle_A');
-      } else if (p.state === 'pay') {
-        if (!p.paid && p.wait < 1.1) {
-          p.paid = true;
-          this.gold += p.price;
-          this.sold++;
-          this.ui.sale(p, this.gold, this.sold);
-          this.keeper.play('Interact', { once: true });
-        }
-        if (p.wait <= 0) {
-          p.state = 'leave';
-          this.ui.hush(p);
-          p.go(-19, DOOR.z + (Math.random() - 0.5), -PI / 2);
-          this.keeper.play('Idle_A');
-        }
-      } else if (p.state === 'leave' && there) {
-        this.scene.remove(p.obj);
-        p.mixer.stopAllAction();
-        this.people.splice(this.people.indexOf(p), 1);
+  leave(p) {
+    p.state = 'leave';
+    p.spot = null;
+    p.go(this.nav, { x: STREET_X, z: DOOR.z, face: -PI / 2 });
+  }
+
+  join(p) {
+    p.spot = null;
+    p.state = 'queue';
+    p.place = -1;
+    p.waited = 0;
+    p.joined = this.ticket = (this.ticket ?? 0) + 1;
+  }
+
+  line() { return this.people.filter((p) => p.state === 'queue' || p.state === 'pay').sort((a, b) => a.joined - b.joined); }
+
+  update(dt) {
+    if (this.open) {
+      this.time += dt;
+      this.next -= dt;
+      if (this.time >= DAY_LENGTH) this.closeDoors();
+      else if (this.next <= 0) {
+        const r = room();
+        if (this.people.filter((p) => p.state !== 'leave').length < (r.w * r.d) / 7) this.arrive();
+        this.next = this.arrivalGap();
       }
-      if (p.state === 'queue') {
-        const i = this.queue().indexOf(p);
-        if (p.place !== i) { p.place = i; p.go(...QUEUE[i], PI); }
-        else if (i === 0 && there) {
-          p.state = 'pay';
-          p.wait = 3.8;
-          p.play('Use_Item', { once: true });
-          this.ui.say(p, p.line);
-        }
-      }
-      p.mixer.update(dt);
     }
+    for (const p of [...this.people]) this.tick(p, dt);
+    if (this.keeperBusy > 0 && (this.keeperBusy -= dt) <= 0) this.keeper.play('Idle_A');
     this.keeper.mixer.update(dt);
+    if (this.log && !this.open && !this.people.some((p) => p.state !== 'leave' || p.pos.x > -1)) {
+      const log = this.log;
+      this.log = null;
+      this.on.dayOver(log);
+    }
   }
 
-  doorWanted() {
-    return this.people.some((p) => Math.abs(p.pos.x + 8) < 2.2 && p.path.length);
+  closeDoors() { this.open = false; }
+
+  tick(p, dt) {
+    const there = p.move(dt, this.people, this.nav);
+    p.wait -= dt;
+    if (p.state === 'peek' && there) {
+      this.on.say(p, p.line, 3);
+      p.state = 'sigh';
+      p.wait = 1.6;
+    } else if (p.state === 'sigh' && p.wait <= 0) this.leave(p);
+    else if (p.state === 'browse' && there) {
+      p.state = 'look';
+      p.wait = 1 + Math.random() * 1.2;
+      p.play('Idle_B');
+    } else if (p.state === 'look' && p.wait <= 0) this.decide(p);
+    else if (p.state === 'grab' && p.wait <= 0) {
+      if (Math.random() < 0.22 + Math.min(0.28, this.charm / 400) && p.bag.length < 3) this.choose(p, true);
+      else this.join(p);
+    } else if (p.state === 'pay') {
+      if (!p.paid && p.wait < 0.9) this.charge(p);
+      if (p.wait <= 0) { this.on.hush(p); this.leave(p); }
+    } else if (p.state === 'leave' && there) {
+      this.scene.remove(p.obj);
+      p.mixer.stopAllAction();
+      this.people.splice(this.people.indexOf(p), 1);
+      return;
+    }
+    if (p.state === 'queue') {
+      const i = this.line().indexOf(p), q = this.nav.queue;
+      const at = Math.min(i, q.length - 1);
+      if (p.place !== at) { p.place = at; p.go(this.nav, q[at]); }
+      else if (i === 0 && there) {
+        p.state = 'pay';
+        p.wait = TILL.serve[S.till];
+        p.play('Use_Item', { once: true });
+        this.on.say(p, pick(LINES[p.bag[p.bag.length - 1]]), p.wait + 0.3);
+      } else if ((p.waited += dt) > PATIENCE && i > 0) {
+        for (const id of p.bag) this.putBack(id);
+        p.bag = [];
+        p.hold(null);
+        this.giveUp(p, 'queue', 'This line is too slow!');
+      }
+    }
+    p.mixer.update(dt);
   }
+
+  decide(p) {
+    const id = p.want, rec = p.spot.f, slot = rec.items?.indexOf(id) ?? -1;
+    if (slot < 0) { // someone else took the last one
+      if (p.tries++ < 2) return this.choose(p, true);
+      return p.bag.length ? this.join(p) : this.giveUp(p, 'stock', 'Sold out already?');
+    }
+    const price = priceOf(id);
+    const limit = ITEMS[id].base * (0.95 + Math.random() * 0.6) * (1 + Math.min(0.25, this.charm / 500)) * (wanted(id) ? NEWS_PAY : 1);
+    if (price > limit) {
+      if (p.bag.length) return this.join(p);
+      return this.giveUp(p, 'price', `${price} gold? Too much!`);
+    }
+    rec.items[slot] = null;
+    this.on.stock(rec);
+    p.bag.push(id);
+    p.hold(id);
+    p.state = 'grab';
+    p.play('Interact', { once: true });
+    p.wait = clips.Interact.duration * 0.8;
+    (p.paidPrices ??= []).push(price);
+  }
+
+  putBack(id) {
+    for (const f of displays(ITEMS[id].cat)) {
+      const i = f.items.indexOf(null);
+      if (i >= 0) { f.items[i] = id; this.on.stock(f); return; }
+    }
+    S.gold += ITEMS[id].cost;
+  }
+
+  charge(p) {
+    p.paid = true;
+    let total = 0;
+    p.bag.forEach((id, i) => {
+      total += p.paidPrices[i];
+      this.log.cost += ITEMS[id].cost;
+      this.log.sold[id] = (this.log.sold[id] ?? 0) + 1;
+      this.log.fame += Math.ceil(ITEMS[id].base / 12);
+      S.fame += Math.ceil(ITEMS[id].base / 12);
+    });
+    this.log.revenue += total;
+    S.gold += total;
+    S.stats.sold += p.bag.length;
+    this.keeper.play('Interact', { once: true });
+    this.keeperBusy = clips.Interact.duration;
+    this.on.sale(p, total);
+  }
+
+  doorWanted() { return this.people.some((p) => Math.abs(p.pos.x) < 2 && p.path.length); }
 }

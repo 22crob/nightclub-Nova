@@ -1,0 +1,156 @@
+// Everything on screen that isn't 3D: the counters, panels, report and messages.
+import { ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, GOALS, DAY_LENGTH } from './data.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, goalValue, resale, restockList } from './state.js';
+import { slotsOf } from './furniture.js';
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const coin = '<i class="gold"></i>';
+const btn = (act, label, { cls = '', off = false, arg = '', arg2 = '' } = {}) =>
+  `<button type="button" class="${cls}" data-act="${act}" data-arg="${arg}" data-arg2="${arg2}" data-k="${act}${arg}${arg2}"${off ? ' disabled' : ''}>${label}</button>`;
+
+export const ui = { tab: null, buildCat: 'display', thumbs: {}, phase: 'prep', speed: 1 };
+
+export function hud(time) {
+  $('gold').textContent = fmt(S.gold);
+  $('day').textContent = `Day ${S.day}`;
+  const lv = level(), a = LEVELS[lv - 1], b = LEVELS[lv];
+  $('level').textContent = `${TITLES[lv - 1]}, level ${lv}`;
+  $('fame').style.width = `${b ? ((S.fame - a) / (b - a)) * 100 : 100}%`;
+  $('charm').textContent = `${charm()} charm`;
+  const g = GOALS[S.goal];
+  $('goal').textContent = g ? `Goal: ${g.text} (${fmt(Math.min(goalValue(g), g.target))}/${fmt(g.target)})` : 'Every goal done. The king approves.';
+  $('clock').style.width = `${Math.min(100, (time / DAY_LENGTH) * 100)}%`;
+}
+
+function priceMood(id) {
+  const r = priceOf(id) / (ITEMS[id].base * (wanted(id) ? 1.3 : 1));
+  if (r < 0.85) return ['Bargain', 'good'];
+  if (r <= 1.03) return ['Fair', 'good'];
+  if (r <= 1.2) return ['Steep', 'warn'];
+  if (r <= 1.5) return ['Very steep', 'bad'];
+  return ['Nobody will pay', 'bad'];
+}
+
+function stockPanel() {
+  const rows = Object.entries(CATS).map(([cat, label]) => {
+    const list = Object.keys(ITEMS).filter((id) => ITEMS[id].cat === cat && unlocked(ITEMS[id]));
+    if (!list.length) return '';
+    const cap = capacity(cat), free = freeSlots(cat);
+    const need = Object.values(FURNITURE).find((f) => f.cat === cat).name.toLowerCase();
+    return `<h3>${label}<span>${cap ? `${cap - free}/${cap} on show` : `needs a ${need}`}</span></h3>` + list.map((id) => {
+      const it = ITEMS[id], [mood, tone] = priceMood(id);
+      return `<div class="row${wanted(id) ? ' hot' : ''}"><img src="${ui.thumbs[id]}" alt="">
+        <div class="what"><b>${it.name}</b><span>${stockOf(id)} in stock${wanted(id) ? ', wanted today' : ''}</span></div>
+        <div class="buy">${btn('buy', `Buy ${coin}${it.cost}`, { arg: id, arg2: 1, off: !free || S.gold < it.cost })}
+          ${btn('buy', '+5', { arg: id, arg2: 5, off: !free || S.gold < it.cost, cls: 'small' })}</div>
+        <div class="price"><span>Sell for</span>${btn('price', '−', { arg: id, arg2: -1, cls: 'small' })}<output>${coin}${priceOf(id)}</output>${btn('price', '+', { arg: id, arg2: 1, cls: 'small' })}
+          <em class="${tone}">${mood}</em></div></div>`;
+    }).join('');
+  }).join('');
+  const again = restockList(), cost = again.reduce((n, [id, k]) => n + k * ITEMS[id].cost, 0);
+  return (again.length ? btn('again', `Restock what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.</p>`;
+}
+
+function buildPanel() {
+  const tabs = [['display', 'Displays'], ['decor', 'Decorations'], ['paint', 'Walls and floor']]
+    .map(([k, l]) => btn('cat', l, { arg: k, cls: ui.buildCat === k ? 'on' : '' })).join('');
+  let body;
+  if (ui.phase !== 'prep') body = '<p class="note">You can rearrange the shop once the day is over.</p>';
+  else if (ui.buildCat === 'paint') {
+    const sw = (set, act, cur) => `<div class="cards">${Object.entries(set).map(([k, v]) => {
+      const own = S.ownedPaint.includes(k);
+      return `<button type="button" class="card${cur === k ? ' on' : ''}" data-act="${act}" data-arg="${k}" data-k="${act}${k}"${!own && S.gold < v.cost ? ' disabled' : ''}>
+        <i class="swatch" style="background:#${v.color.toString(16).padStart(6, '0')}"></i><b>${v.name}</b><span>${cur === k ? 'In use' : own ? 'Owned' : coin + v.cost}</span></button>`;
+    }).join('')}</div>`;
+    body = `<h3>Walls</h3>${sw(WALLS, 'wall', S.wall)}<h3>Floor</h3>${sw(FLOORS, 'floor', S.floor)}<p class="note">Anything but the plain start adds 5 charm.</p>`;
+  } else {
+    body = `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && (ui.buildCat === 'decor' ? f.charm : f.cat)).map(([k, f]) => {
+      const ok = unlocked(f);
+      return `<button type="button" class="card" data-act="place" data-arg="${k}" data-k="place${k}"${!ok || S.gold < f.cost ? ' disabled' : ''}>
+        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm`}</span>
+        <span>${ok ? coin + f.cost : `Level ${f.level}`}</span></button>`;
+    }).join('')}</div><p class="note">${ui.buildCat === 'decor'
+      ? 'Charm brings in more customers, and they pay more. Repeats of the same piece count for less.'
+      : 'Tap a piece in the shop to move, turn or sell it.'}</p>`;
+  }
+  return `<div class="tabs">${tabs}</div>${body}`;
+}
+
+function growPanel() {
+  const up = (act, name, text, cost, done) => `<div class="row up"><div class="what"><b>${name}</b><span>${text}</span></div>
+    ${done ? '<span class="done">Finished</span>' : btn(act, `${coin}${fmt(cost)}`, { off: S.gold < cost || (act === 'room' && ui.phase !== 'prep') })}</div>`;
+  const r = ROOMS[S.room + 1];
+  const lv = level();
+  const next = lv < LEVELS.length ? [...Object.entries(ITEMS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level === lv + 1) : [];
+  return up('room', 'Bigger shop', r ? `From ${ROOMS[S.room].w}×${ROOMS[S.room].d} to ${r.w}×${r.d} tiles. Daily rent becomes ${r.rent}.` : 'You own the biggest shop in town.', r?.cost, !r)
+    + up('till', 'Quicker counter', S.till < 3 ? `Serve each customer in ${TILL.serve[S.till + 1]} seconds instead of ${TILL.serve[S.till]}.` : 'Nobody waits long here.', TILL.costs[S.till], S.till >= 3)
+    + up('sign', 'Better sign', S.sign < 3 ? 'About 25% more people stop by.' : 'They can see it from the castle.', SIGN.costs[S.sign], S.sign >= 3)
+    + (next.length ? `<h3>At level ${lv + 1}<span>${fmt(LEVELS[lv] - S.fame)} fame to go</span></h3><div class="soon">${next.map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : '')
+    + `<p class="note">Every sale earns fame. Pricier goods earn more.</p>${btn('restart', 'Start a new shop', { cls: 'quiet' })}`;
+}
+
+const PANELS = { stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
+
+export function render() {
+  hud(ui.time ?? 0);
+  document.body.dataset.phase = ui.phase;
+  const n = newsNow();
+  $('news').innerHTML = n ? `<b>Today’s rumor:</b> ${n.text}. Wanted: ${n.items.filter((id) => unlocked(ITEMS[id])).map((id) => ITEMS[id].name.toLowerCase()).join(', ')}.` : '<b>Today’s rumor:</b> a new shop has opened!';
+  for (const b of document.querySelectorAll('#dock [data-act=tab]')) b.classList.toggle('on', b.dataset.arg === ui.tab);
+  $('open').textContent = ui.phase === 'prep' ? 'Open the shop' : ui.phase === 'closing' ? 'Closing…' : 'Close early';
+  $('open').disabled = ui.phase === 'closing';
+  $('speed').textContent = `${ui.speed}× speed`;
+  const panel = $('panel'), key = document.activeElement?.dataset?.k, body = $('panelBody'), top = body.scrollTop;
+  panel.hidden = !ui.tab;
+  if (ui.tab) {
+    const [title, draw] = PANELS[ui.tab];
+    $('panelTitle').textContent = title;
+    body.innerHTML = draw();
+    body.scrollTop = ui.shown === ui.tab + ui.buildCat ? top : 0;
+    ui.shown = ui.tab + ui.buildCat;
+    if (key) body.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+// The bar shown while a piece is in hand or selected.
+export function actionBar(mode, rec, problem, paying) {
+  const el = $('action');
+  el.hidden = !mode;
+  if (!mode) return;
+  const f = FURNITURE[rec.type];
+  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying ? `Costs ${f.cost} gold` : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
+    + (mode === 'hold'
+      ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', 'Turn') + btn('cancel', 'Cancel')
+      : btn('move', 'Move', { cls: 'go' }) + btn('turn', 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
+}
+
+export function toast(text) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  $('toasts').append(el);
+  setTimeout(() => el.remove(), 4200);
+}
+
+export function report(r, leveled) {
+  const items = Object.entries(r.sold).sort((a, b) => b[1] - a[1]), n = items.reduce((s, [, c]) => s + c, 0);
+  const lost = [['price', 'thought it cost too much'], ['stock', "couldn't find what they wanted"], ['queue', 'got tired of the line']]
+    .filter(([k]) => r.lost[k]).map(([k, t]) => `<li>${r.lost[k]} ${t}</li>`).join('');
+  const top = Math.max(1, ...S.history.map((h) => Math.abs(h.profit)));
+  const line = (l, v, c = '') => `<div class="${c}"><span>${l}</span><b>${v < 0 ? '−' : ''}${coin}${fmt(Math.abs(v))}</b></div>`;
+  $('reportCard').innerHTML = `<h2>Day ${r.day} is done</h2>
+    <p class="big ${r.profit < 0 ? 'bad' : ''}">${r.profit < 0 ? 'Lost' : 'Profit'} ${coin}${fmt(Math.abs(r.profit))}</p>
+    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}</div>
+    <div class="chart" aria-label="Profit by day">${S.history.map((h) => `<div><em>${fmt(h.profit)}</em><i class="${h.profit < 0 ? 'bad' : ''}" style="height:${Math.max(3, (Math.abs(h.profit) / top) * 74)}px"></i><span>Day ${h.day}</span></div>`).join('')}</div></div>
+    ${items.length ? `<div class="sold">${items.slice(0, 6).map(([id, c]) => `<figure><img src="${ui.thumbs[id]}" alt="${ITEMS[id].name}"><figcaption>${c}</figcaption></figure>`).join('')}</div>` : ''}
+    <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}
+    ${r.goals.map((g) => `<p><b>Goal done:</b> ${g.text}. You earned ${coin}${g.gold}</p>`).join('')}
+    ${r.gift ? `<p>Your aunt heard it was a hard day and sent ${r.gift} gold.</p>` : ''}
+    ${leveled ? `<h3>Your shop is now level ${leveled}: ${TITLES[leveled - 1]}</h3><div class="soon">${[...Object.entries(ITEMS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level > r.levelBefore && d.level <= leveled).map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : ''}
+    ${btn('nextDay', `Start day ${S.day}`, { cls: 'go wide' })}`;
+  $('report').hidden = false;
+  $('reportCard').scrollTop = 0;
+  $('reportCard').querySelector('.go').focus({ preventScroll: true });
+}
+export const hideReport = () => { $('report').hidden = true; };

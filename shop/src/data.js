@@ -1,0 +1,113 @@
+// Everything you can sell, build and aim for. Balance lives here.
+
+// cat: which display holds it. cost: what you pay. base: a fair price.
+// fans: who buys it (K knight, B barbarian, M mage, R rogue, H hooded rogue)
+export const ITEMS = {
+  ale: { name: 'Courage ale', model: 'potion:amber', cat: 'potion', level: 1, cost: 5, base: 10, fans: 'KB' },
+  heal: { name: 'Healing potion', model: 'potion:red', cat: 'potion', level: 1, cost: 8, base: 15, fans: 'KBMRH' },
+  dagger: { name: 'Dagger', model: 'dagger', cat: 'weapon', level: 1, cost: 15, base: 27, fans: 'RHK' },
+  mana: { name: 'Mana potion', model: 'potion:blue', cat: 'potion', level: 2, cost: 14, base: 25, fans: 'M' },
+  round: { name: 'Round shield', model: 'shield_round_color', cat: 'shield', level: 2, cost: 20, base: 35, fans: 'KB' },
+  sword: { name: 'Short sword', model: 'sword_1handed', cat: 'weapon', level: 2, cost: 28, base: 48, fans: 'KR' },
+  wand: { name: 'Wand', model: 'wand', cat: 'magic', level: 2, cost: 30, base: 52, fans: 'M' },
+  cure: { name: 'Antidote', model: 'potion:green', cat: 'potion', level: 3, cost: 20, base: 35, fans: 'RHB' },
+  axe: { name: 'Hand axe', model: 'axe_1handed', cat: 'weapon', level: 3, cost: 40, base: 68, fans: 'B' },
+  book: { name: 'Spellbook', model: 'spellbook_closed', cat: 'magic', level: 3, cost: 50, base: 85, fans: 'M' },
+  bow: { name: 'Hunting bow', model: 'bow_withString', cat: 'long', level: 3, cost: 55, base: 92, fans: 'R' },
+  vanish: { name: 'Vanishing potion', model: 'potion:purple', cat: 'potion', level: 4, cost: 45, base: 78, fans: 'HM' },
+  crest: { name: 'Crest shield', model: 'shield_badge_color', cat: 'shield', level: 4, cost: 60, base: 100, fans: 'K' },
+  xbow: { name: 'Crossbow', model: 'crossbow_1handed', cat: 'long', level: 4, cost: 75, base: 125, fans: 'HR' },
+  staff: { name: 'Wizard staff', model: 'staff', cat: 'long', level: 5, cost: 95, base: 160, fans: 'M' },
+  greataxe: { name: 'Great axe', model: 'axe_2handed', cat: 'weapon', level: 5, cost: 120, base: 200, fans: 'B' },
+  dragon: { name: 'Dragon shield', model: 'shield_spikes_color', cat: 'shield', level: 6, cost: 150, base: 250, fans: 'KB' },
+  hero: { name: "Hero's sword", model: 'sword_2handed_color', cat: 'weapon', level: 6, cost: 180, base: 300, fans: 'KR' },
+  siege: { name: 'Heavy crossbow', model: 'crossbow_2handed', cat: 'long', level: 7, cost: 210, base: 350, fans: 'HB' },
+};
+export const CATS = { potion: 'Potions', weapon: 'Weapons', shield: 'Shields', magic: 'Magic', long: 'Bows and staffs' };
+
+// w x d: floor size in tiles. Displays have a cat; decorations have charm.
+export const FURNITURE = {
+  counter: { name: 'Counter', w: 3, d: 2, fixed: true },
+  shelf: { name: 'Potion shelf', w: 2, d: 1, cat: 'potion', level: 1, cost: 60 },
+  rack: { name: 'Weapon rack', w: 2, d: 1, cat: 'weapon', level: 1, cost: 70 },
+  shields: { name: 'Shield stand', w: 2, d: 1, cat: 'shield', level: 2, cost: 80 },
+  table: { name: 'Magic table', w: 2, d: 1, cat: 'magic', level: 2, cost: 90 },
+  barrel: { name: 'Bow barrel', w: 1, d: 1, cat: 'long', level: 3, cost: 90 },
+  bigshelf: { name: 'Grand potion shelf', w: 3, d: 1, cat: 'potion', level: 3, cost: 240 },
+  bigrack: { name: 'Grand weapon wall', w: 3, d: 1, cat: 'weapon', level: 5, cost: 380 },
+
+  plant: { name: 'Potted fern', w: 1, d: 1, charm: 3, level: 1, cost: 20 },
+  candles: { name: 'Candle stand', w: 1, d: 1, charm: 4, level: 1, cost: 30 },
+  rug: { name: 'Red rug', w: 3, d: 2, charm: 5, level: 1, cost: 40, flat: true },
+  chest: { name: 'Treasure chest', w: 1, d: 1, charm: 6, level: 2, cost: 60 },
+  banner: { name: 'Banner', w: 1, d: 1, charm: 5, level: 2, cost: 45 },
+  bigrug: { name: 'Purple rug', w: 3, d: 3, charm: 9, level: 3, cost: 110, flat: true },
+  orb: { name: 'Crystal ball', w: 1, d: 1, charm: 11, level: 3, cost: 140 },
+  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 4, cost: 220 },
+  hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380 },
+  statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600 },
+};
+
+export const WALLS = {
+  plaster: { name: 'Plaster', color: 0xdcc49a, cost: 0 },
+  sage: { name: 'Sage', color: 0x8fa77c, cost: 60 },
+  rose: { name: 'Rose', color: 0xc98778, cost: 60 },
+  sea: { name: 'Deep blue', color: 0x4a6f9a, cost: 90 },
+  royal: { name: 'Royal purple', color: 0x765096, cost: 140 },
+};
+export const FLOORS = {
+  oak: { name: 'Oak', color: 0x9c6842, cost: 0 },
+  birch: { name: 'Birch', color: 0xc9a06c, cost: 80 },
+  walnut: { name: 'Walnut', color: 0x67432f, cost: 80 },
+  slate: { name: 'Slate tiles', color: 0x77788c, cost: 160, tiles: true },
+};
+export const PAINT_CHARM = 5;
+
+export const ROOMS = [
+  { w: 8, d: 7, rent: 8 },
+  { w: 10, d: 8, rent: 20, cost: 250 },
+  { w: 12, d: 9, rent: 40, cost: 750 },
+  { w: 14, d: 11, rent: 80, cost: 2000 },
+  { w: 17, d: 13, rent: 140, cost: 5000 },
+];
+export const TILL = { costs: [150, 500, 1400], serve: [3.4, 2.6, 1.9, 1.3] };
+export const SIGN = { costs: [120, 450, 1300], more: 0.25 };
+
+// Fame needed for each level; level 8 is the royal shop.
+export const LEVELS = [0, 14, 60, 170, 420, 900, 1800, 3400];
+export const TITLES = ['Roadside stall', 'Village shop', 'Trusted trader', 'Town favorite', 'Guild supplier', 'Famous emporium', 'Wonder of the realm', 'Royal supplier'];
+
+export const DAY_LENGTH = 90; // seconds
+export const ARRIVAL = 8.5; // seconds between customers at level 1
+export const START_GOLD = 120;
+export const SELL_BACK = 0.75;
+
+// The morning's rumor: these sell faster and for more.
+export const NEWS = [
+  { text: 'Swamp trolls on the north road', items: ['heal', 'sword', 'axe'] },
+  { text: 'A tournament at the castle', items: ['round', 'crest', 'sword', 'hero'] },
+  { text: 'Harvest feast tonight', items: ['ale'] },
+  { text: 'Exam week at the mage academy', items: ['mana', 'wand', 'book', 'staff'] },
+  { text: 'Poison mushrooms in the forest', items: ['cure', 'heal'] },
+  { text: "The thieves' guild is recruiting", items: ['dagger', 'vanish', 'xbow'] },
+  { text: 'A dragon was seen over the hills', items: ['dragon', 'hero', 'siege', 'heal', 'greataxe'] },
+  { text: 'Deer season has opened', items: ['bow', 'xbow'] },
+];
+export const NEWS_PAY = 1.3;
+
+export const GOALS = [
+  { text: 'Buy 4 healing potions', stat: 'healBought', target: 4, gold: 10 },
+  { text: 'Open the shop', stat: 'opened', target: 1, gold: 15 },
+  { text: 'Sell 5 items', stat: 'sold', target: 5, gold: 20 },
+  { text: 'Own 2 displays', stat: 'displays', target: 2, gold: 25 },
+  { text: 'Decorate to 10 charm', stat: 'charm', target: 10, gold: 30 },
+  { text: 'Reach level 2', stat: 'level', target: 2, gold: 40 },
+  { text: 'Make 100 profit in a day', stat: 'bestProfit', target: 100, gold: 60 },
+  { text: 'Expand the shop', stat: 'room', target: 1, gold: 80 },
+  { text: 'Decorate to 40 charm', stat: 'charm', target: 40, gold: 120 },
+  { text: 'Reach level 4', stat: 'level', target: 4, gold: 200 },
+  { text: 'Make 500 profit in a day', stat: 'bestProfit', target: 500, gold: 300 },
+  { text: 'Decorate to 120 charm', stat: 'charm', target: 120, gold: 400 },
+  { text: 'Build the biggest room', stat: 'room', target: 4, gold: 800 },
+  { text: 'Become the royal supplier', stat: 'level', target: 8, gold: 2000 },
+];

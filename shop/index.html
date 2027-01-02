@@ -3,37 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Magic Shop Test Room</title>
-<meta name="claude:search" content="A 3D medieval magic shop scene you can turn and zoom. Knights, mages, rogues and barbarians walk in, browse weapons and potions, queue at the counter and pay in gold. Cartoon low-poly look with candlelight, a fireplace and a day and night switch; a test for a shop tycoon game.">
-<style>
-  :root { --ink: #3a2418; --paper: #f3e2bd; --gold: #ffcf5a; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #171426; color: var(--paper);
-    font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif; }
-  canvas { display: block; touch-action: none; }
-  #till { position: fixed; top: max(16px, env(safe-area-inset-top)); left: 16px; padding: 10px 18px 11px;
-    background: #2b1b14e6; border: 2px solid #8a5a33; border-radius: 10px; pointer-events: none; }
-  #gold { font-size: 30px; font-weight: bold; color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.1; }
-  #sold { font-size: 14px; }
-  #time { position: fixed; top: max(16px, env(safe-area-inset-top)); right: 16px; min-height: 44px; padding: 0 18px;
-    font: bold 16px Georgia, serif; color: var(--ink); background: var(--paper); border: 2px solid #8a5a33;
-    border-radius: 10px; cursor: pointer; }
-  #time:hover { background: #fff1d0; }
-  #time:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-  #hint { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center;
-    font-size: 14px; pointer-events: none; text-shadow: 0 1px 3px #000; }
-  .bubble, .coin { position: fixed; left: 0; top: 0; pointer-events: none; will-change: transform; }
-  .bubble { max-width: 190px; padding: 8px 12px; background: var(--paper); color: var(--ink); font-size: 15px;
-    line-height: 1.25; border-radius: 10px; box-shadow: 0 3px 10px #0006; }
-  .bubble::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px;
-    border: 8px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
-  .coin { color: var(--gold); font-weight: bold; font-size: 24px; text-shadow: 0 2px 0 #4a2c10, 0 0 6px #000; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 20px; background: #171426; }
-</style>
+<title>Magic Shop</title>
+<meta name="claude:search" content="A 3D shop tycoon game set in a medieval magic world. Buy potions, swords and wands, set prices, place shelves and decorations, then open the doors as knights, mages, rogues and barbarians come to buy. Read the profit report each night, and grow from a roadside stall to the royal supplier. Cartoon low-poly look.">
+<link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-<div id="till"><div id="gold">0 gold</div><div id="sold">0 items sold</div></div>
-<button id="time" type="button">Switch to day</button>
-<div id="hint">Drag to look around. Scroll or pinch to zoom.</div>
+<div id="till">
+  <div id="money"><i class="gold"></i><span id="gold">0</span></div>
+  <div class="line"><span id="day">Day 1</span><span id="charm"></span></div>
+  <div id="level"></div><div class="bar"><i id="fame"></i></div>
+</div>
+<div id="notes"><div id="goal"></div><div id="news"></div><div class="bar day"><i id="clock"></i></div></div>
+<div id="toasts" role="status"></div>
+<section id="panel" hidden><header><h2 id="panelTitle"></h2><button type="button" data-act="close" aria-label="Close">×</button></header><div id="panelBody"></div></section>
+<div id="action" hidden></div>
+<nav id="dock">
+  <button type="button" data-act="tab" data-arg="stock">Stock</button>
+  <button type="button" data-act="tab" data-arg="build">Build</button>
+  <button type="button" data-act="tab" data-arg="grow">Grow</button>
+  <button type="button" id="speed" data-act="speed"></button>
+  <button type="button" id="open" class="go" data-act="open">Open the shop</button>
+</nav>
+<div id="report" hidden><div id="reportCard" role="dialog" aria-label="Daily report"></div></div>
 <div id="loading">Opening the shop…</div>
 <script type="module" src="/src/main.js"></script>
 </body>
