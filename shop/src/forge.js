@@ -1,11 +1,11 @@
 // The forge: materials, making armor, and what it is worth. No drawing in here.
-import { ARMOR, MATS, MASTER, FURNITURE, STAFF } from './data.js';
-import { S, level } from './state.js';
+import { ARMOR, MATS, MASTER, BACK, STAFF } from './data.js';
+import { S, level, inBack } from './state.js';
 import { heroOf } from './heroes.js';
 
 // which set: finished armor is { id, fine }, a piece on the floor has its set as its type
 export const kindOf = (a) => a.type ?? a.id;
-export const forgeOf = () => S.furniture.find((f) => FURNITURE[f.type].forge);
+export const forgeOf = () => (inBack('forge') ? BACK.forge : null);
 export const matCount = (m) => S.mats[m] ?? 0;
 export const hasMats = (id) => Object.entries(ARMOR[id].needs).every(([m, n]) => matCount(m) >= n);
 export const worthOf = (a) => Math.round(ARMOR[kindOf(a)].worth * (a.fine ? MASTER : 1));

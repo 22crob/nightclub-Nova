@@ -2,7 +2,7 @@
 import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH, HEROES, HERO, PLACES, MATS, ARMOR, PLANS, SLOTS, TEAM } from './data.js';
 import { kindOf, forgeOf, matCount, matName, hasMats, worthOf, armorName, priceOfArmor, craftDays, whyNotMake } from './forge.js';
 import { heroOf, nameOf, fullName, titleOf, heroPull, odds, help, gearFor, inHand, plansAt, seeker, canSeek, names, slotOf, partyOf, mateHelp, atHome } from './heroes.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone, sparesList } from './state.js';
+import { S, level, inBack, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone, sparesList } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,7 +11,7 @@ const coin = '<i class="gold"></i>';
 const btn = (act, label, { cls = '', off = false, arg = '', arg2 = '' } = {}) =>
   `<button type="button" class="${cls}" data-act="${act}" data-arg="${arg}" data-arg2="${arg2}" data-k="${act}${arg}${arg2}"${off ? ' disabled' : ''}>${label}</button>`;
 
-export const ui = { tab: null, buildCat: 'display', stockCat: 'potion', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null, card: null };
+export const ui = { view: 'shop', tab: null, buildCat: 'display', stockCat: 'potion', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null, card: null };
 
 export function hud(time) {
   $('gold').textContent = fmt(S.gold);
@@ -74,10 +74,8 @@ export const nearText = (ids) => (ids.length ? `It flashed ${list(ids.map((id) =
 function brewPanel() {
   const lv = level(), pots = cauldrons(), def = FURNITURE.cauldron;
   if (!pots) {
-    return `<div class="lead"><img src="${ui.thumbs.cauldron}" alt=""><p>${lv < def.level ? `At level ${def.level} you can buy a cauldron and brew your own potions.` : 'Buy a cauldron to brew your own potions.'}
-      Home-made potions cost far less than bought ones, and some can’t be bought anywhere.</p></div>
-      ${btn('place', lv < def.level ? `Needs level ${def.level}` : `Buy a cauldron for ${coin}${def.cost}`, { arg: 'cauldron', cls: 'go wide', off: ui.phase !== 'prep' || lv < def.level || S.gold < def.cost })}
-      ${ui.phase !== 'prep' && lv >= def.level ? '<p class="note">You can place it once the day is over.</p>' : ''}`;
+    return `<div class="lead"><img src="${ui.thumbs.cauldron}" alt=""><p>At level ${def.level} you get a workshop behind the shop, with a cauldron to brew your own potions.
+      Home-made potions cost far less than bought ones, and some can’t be bought anywhere.</p></div>`;
   }
   const left = brewsLeft(), pot = ui.pot, full = pot.length === 3, cost = potCost(pot), id = full && recipeFor(pot);
   const known = id && S.recipes[id];
@@ -101,7 +99,7 @@ function brewPanel() {
     <p class="left">${left} of ${pots * BREWS} batches left today</p></div>
     <h3>Herbs</h3><div class="cards herbs">${herbs}</div>
     <h3>Recipe book<span>${got.length}/${all.length} found</span></h3>${book}
-    <p class="note">A failed mix costs you the herbs but not a batch. A second cauldron brews ${BREWS} more batches a day.</p>`;
+    <p class="note">A failed mix costs you the herbs but not a batch.</p>${S.pots ? '' : `<div class="row up"><div class="what"><b>Second cauldron</b><span>Brew ${BREWS} more batches a day.</span></div>${btn('pots', `${coin}${def.cost}`, { off: S.gold < def.cost })}</div>`}`;
 }
 
 function buildPanel() {
@@ -117,10 +115,10 @@ function buildPanel() {
     }).join('')}</div>`;
     body = `<h3>Walls</h3>${sw(WALLS, 'wall', S.wall)}<h3>Floor</h3>${sw(FLOORS, 'floor', S.floor)}<p class="note">Anything but the plain start adds 5 charm.</p>`;
   } else {
-    const cards = (want) => `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && want(f)).map(([k, f]) => {
+    const cards = (want) => `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && !f.back && want(f)).map(([k, f]) => {
       const ok = unlocked(f);
       return `<button type="button" class="card" data-act="place" data-arg="${k}" data-k="place${k}"${!ok || S.gold < f.cost ? ' disabled' : ''}>
-        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : f.forge ? ', makes armor' : f.wall ? ', wall' : ''}`}</span>
+        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.wall ? ', wall' : ''}`}</span>
         <span>${ok ? coin + f.cost : `Level ${f.level}`}</span></button>`;
     }).join('')}</div>`;
     const gifts = S.gifts.length ? `<h3>Found by your heroes<span>free to place</span></h3><div class="cards">${S.gifts.map((k) => `<button type="button" class="card" data-act="gift" data-arg="${k}" data-k="gift${k}"><img src="${ui.thumbs[k]}" alt=""><b>${FURNITURE[k].name}</b><span>${FURNITURE[k].charm} charm</span></button>`).join('')}</div><h3>To buy</h3>` : '';
@@ -151,7 +149,7 @@ function growPanel() {
 function staffPanel() {
   const lv = level();
   const rows = Object.entries(STAFF).map(([k, d]) => {
-    const at = S.staff[k], need = at ? '' : lv < d.level ? `Needs level ${d.level}` : k === 'stocker' && !S.stockroom ? 'Needs a stockroom (see Grow)' : k === 'smith' && !forgeOf() ? 'Needs a forge (see Build)' : '', locked = !!need;
+    const at = S.staff[k], need = at ? '' : lv < d.level ? `Needs level ${d.level}` : k === 'stocker' && !S.stockroom ? 'Needs a stockroom (see Grow)' : '', locked = !!need;
     return `<div class="hire"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>${d.name}${at ? `, skill ${at}` : ''}</b><span>${d.about}</span>
       <span>${at ? `${d.skill[at - 1]} ` : ''}Paid ${d.wage[Math.max(0, at - 1)]} a day.</span>
       <div class="acts">${!at ? btn('hire', locked ? need : `Hire for ${coin}${d.hire}`, { arg: k, cls: 'go', off: locked || S.gold < d.hire })
@@ -269,8 +267,7 @@ export function banner(title, text, cls) {
 
 function forgePanel() {
   const f = forgeOf(), def = FURNITURE.forge, lv = level(), c = S.craft, from = (m) => Object.values(PLACES).find((p) => p.mats[m]).name;
-  const top = !f ? `<div class="lead"><img src="${ui.thumbs.forge}" alt=""><p>Heroes bring home materials no shop sells. With a forge and a blacksmith, you can turn them into armor.</p></div>
-      ${btn('place', lv < def.level ? `Needs level ${def.level}` : `Buy a forge for ${coin}${def.cost}`, { arg: 'forge', cls: 'go wide', off: ui.phase !== 'prep' || lv < def.level || S.gold < def.cost })}`
+  const top = !f ? `<div class="lead"><img src="${ui.thumbs.forge}" alt=""><p>Heroes bring home materials no shop sells. At level ${def.level} your workshop gets a forge, and a blacksmith can turn them into armor.</p></div>`
     : !S.staff.smith ? `<p class="warn">The fire is lit, but nobody is at the anvil.</p>${btn('hire', `Hire a blacksmith for ${coin}${STAFF.smith.hire}`, { arg: 'smith', cls: 'go wide', off: S.gold < STAFF.smith.hire })}`
     : c ? `<div class="store"><div class="line"><b>Making ${armorName(c)}</b><span>ready ${c.done - S.day <= 1 ? 'tomorrow' : `in ${days(c.done - S.day)}`}</span></div><div class="bar"><i style="width:${Math.max(8, ((S.day - c.from) / (c.done - c.from)) * 100)}%"></i></div></div>` : '<p>Your blacksmith is ready to work.</p>';
   const own = [...S.armory.map((a, i) => [a, 'In the back', btn('suit', 'Choose', { arg: i })]), ...S.furniture.filter((q) => FURNITURE[q.type].made).map((q) => [q, q.sale ? `For sale at ${coin}${fmt(priceOfArmor(q))}` : 'On show', btn('suitrec', 'Change', { arg: q.id })])];
@@ -285,6 +282,8 @@ function forgePanel() {
 
 const PANELS = { forge: ['The forge', forgePanel],  heroes: ['Heroes', heroPanel],  brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
 
+// The newest back room you have not looked at yet, by the level that opens it.
+export const newRoom = () => [HEROES.K.level, FURNITURE.cauldron.level].find((n) => level() >= n && S.seenBack < n);
 export function render() {
   hud(ui.time ?? 0);
   document.body.dataset.phase = ui.phase;
@@ -301,6 +300,11 @@ export function render() {
   $('forge').hidden = level() < FURNITURE.forge.level && !forgeOf();
   $('forge').textContent = S.craft ? 'Forge, at work' : 'Forge';
   $('forge').classList.toggle('ready', !!S.armory.length || Object.keys(ARMOR).some((id) => !whyNotMake(id)));
+  const fresh = newRoom();
+  $('back').hidden = !inBack('cauldron') && !forgeOf();
+  $('back').textContent = ui.view === 'back' ? 'To the shop' : fresh ? 'Back rooms, new!' : 'Back rooms';
+  $('back').classList.toggle('ready', ui.view !== 'back' && !!fresh);
+  document.body.dataset.view = ui.view;
   $('speed').textContent = `${ui.speed}× speed`;
   const panel = $('panel'), key = document.activeElement?.dataset?.k, body = $('panelBody'), top = body.scrollTop;
   panel.hidden = !ui.tab;
@@ -327,7 +331,7 @@ export function actionBar(mode, rec, problem, paying) {
   el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying === 'gift' ? 'Yours to place' : paying ? `Costs ${f.cost} gold` : f.wall ? 'Slide it along a wall' : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : f.made && rec.sale ? `For sale at ${fmt(priceOfArmor(rec))} gold` : `${f.charm} charm`)}</span></div>`
     + (mode === 'hold'
       ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', f.wall ? 'Other wall' : 'Turn') + btn('cancel', 'Cancel')
-      : (f.made ? btn('suitrec', 'Choose', { arg: rec.id, cls: 'go' }) + btn('move', 'Move') : f.forge ? btn('tab', 'Forge', { arg: 'forge', cls: 'go' }) + btn('move', 'Move') : f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', f.wall ? 'Other wall' : 'Turn') + (f.fixed || f.made ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
+      : (f.made ? btn('suitrec', 'Choose', { arg: rec.id, cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', f.wall ? 'Other wall' : 'Turn') + (f.fixed || f.made ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
 }
 
 export function toast(text) {

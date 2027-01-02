@@ -230,7 +230,7 @@ export class Shop {
     if (ask) this.visits.push({ k: ask, role: 'ask', at: back.length ? 14 + back.length * 14 : 10 + Math.random() * 12 });
     for (const rec of S.furniture) if (rec.sale && Math.random() < BUYER) this.visits.push({ role: 'buyer', rec, at: 12 + Math.random() * 55 });
     this.visits.sort((a, b) => a.at - b.at);
-    this.asker = null;
+    this.asker = this.waiting = null;
     S.stats.opened++;
   }
 
@@ -337,6 +337,7 @@ export class Shop {
         p.state = 'stand';
         p.play('Idle_B');
         this.asker = p;
+        p.wait = 9;
         this.on.heroAsks(p);
         return;
       }
@@ -349,6 +350,7 @@ export class Shop {
       if (p.wait < 1.2 && p.clip !== 'Idle_A') p.play('Idle_A');
       if (p.wait <= 0) { this.goTogether(p); this.on.heroTale(p); }
     } else if (p.state === 'stand' && !this.open) this.sendAway(p, 'Another day, then.');
+    else if (p.state === 'stand' && p.wait <= 0) { this.waiting = p.hero; this.sendAway(p, 'I’ll go round the back.'); } // to the war room
   }
 
   // A hero who is in the shop right now changes on the spot.
@@ -369,6 +371,7 @@ export class Shop {
 
   // Off on an adventure planned without them asking: whoever is in the shop leaves, and nobody drops by later.
   joined(k) {
+    if (this.waiting === k) { this.waiting = null; this.on.heroGone(); }
     const p = this.people.find((q) => q.hero === k && q.role === 'ask' && q.state !== 'leave');
     if (p === this.asker && p) this.sendAway(p, 'Wait for me!');
     else if (p) this.leave(p);

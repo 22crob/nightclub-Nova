@@ -253,12 +253,9 @@ async function brewing() {
     for (const h of herbs) await page.click(`[data-k=herb${h}]`);
   };
   await page.click('[data-arg=brew]');
-  assert(await page.isDisabled('[data-k=placecauldron]'), 'the cauldron waits for level 3');
-  await get(() => { const { S } = __shop; S.fame = 60; S.gold = 400; __shop.changed(); });
-  await page.click('[data-k=placecauldron]');
-  await page.click('[data-k=drop]');
-  assert.equal(await get(() => __shop.S.gold), 250, 'the cauldron is paid for');
-  if (!await page.isVisible('.pot')) await page.click('#dock [data-arg=brew]');
+  assert(!await page.$('[data-k=brew]') && await page.isHidden('#back'), 'the workshop waits for level 3');
+  await get(() => { const { S } = __shop; S.fame = 60; S.gold = 250; __shop.changed(); });
+  assert(await page.isVisible('.pot'), 'then the cauldron is simply there');
 
   await mix('berry', 'sun', 'mint');
   await page.click('[data-k=brew]');
@@ -396,20 +393,18 @@ async function robot() {
         }
       };
       // brew the best sellers it has herbs for, as a player who solved the clues would
-      if (level() >= 3 && S.gold > 240 && !S.furniture.some((f) => f.type === 'cauldron')) put('cauldron');
-      if (level() >= 5 && S.gold > 500 && !S.furniture.some((f) => f.type === 'forge')) put('forge');
       const best = Object.entries(data.RECIPES).filter(([, r]) => r.level <= level()).sort(([a, p], [b, q]) => data.ITEMS[b].base * 3 - q.cost - (data.ITEMS[a].base * 3 - p.cost));
       for (let i = 0; i < 2 && best.length; i++) { const r = best[i % best.length][1]; if (S.gold > r.cost * 2) { ui.pot = [...r.herbs]; act.brew(); } }
       const home = S.brews;
       fill();
       const cats = S.furniture.map((f) => data.FURNITURE[f.type].cat);
-      const buys = Object.entries(data.FURNITURE).filter(([, f]) => !f.fixed && f.level <= level());
+      const buys = Object.entries(data.FURNITURE).filter(([, f]) => !f.fixed && !f.back && f.level <= level());
       for (const [k, f] of buys) if (f.cat && !cats.includes(f.cat) && S.gold > f.cost * 1.6 && put(k)) { fill(); }
       for (const [k, f] of buys) if (f.charm && S.gold > f.cost * 3 && S.furniture.filter((q) => q.type === k).length < 1) put(k);
       const sr = data.STOCKROOM[S.stockroom];
       if (sr && S.gold > sr.cost * 1.8) { act.backroom(); fill(); }
       for (const k of ['stocker', 'cashier']) { const at = S.staff[k], c = at ? data.STAFF[k].train[at - 1] : data.STAFF[k].hire; if (at < 3 && S.gold > c * 2) act.hire(k); }
-      if (S.furniture.some((f) => f.type === 'forge') && !S.staff.smith && S.gold > 360) act.hire('smith');
+      if (level() >= 5 && !S.staff.smith && S.gold > 360) act.hire('smith');
       for (const id of Object.keys(data.ARMOR).reverse()) act.make(id);
       for (let i = S.armory.length - 1; i >= 0; i--) {
         const t = S.armory[i].id; let done = put(t, i);
@@ -650,8 +645,6 @@ async function forge() {
     Object.assign(S, { fame: 950, gold: 9000, room: 1, music: false, floor: 'slate', wall: 'sea' });
     act.room();
     why.push(forge.whyNotMake('rootbound'));
-    act.place('forge'); Object.assign(__shop.hold.rec, { x: 9.5, z: 1 }); __shop.hold.problem = __shop.whyNot(__shop.room(), S.furniture, __shop.hold.rec);
-    why.push(__shop.hold.problem); act.drop();
     S.mats = { heartroot: 13, bark: 4, silk: 6, eyeball: 6, dscale: 10 };
     why.push(forge.whyNotMake('rootbound'));
     act.hire('smith');
@@ -659,7 +652,7 @@ async function forge() {
     act.buy('heal', 8); act.close(); document.querySelector('#forge').click();
     return why;
   });
-  assert.deepEqual(ready, ['Needs more materials', null, 'Needs a blacksmith', null]);
+  assert.deepEqual(ready, ['Needs more materials', 'Needs a blacksmith', null]);
   await snap('forge_panel', 0);
   await page.click('[data-k=makedragonscale]');
   const made = await get(() => {
@@ -829,7 +822,6 @@ async function magma() {
   const made = await get(() => {
     const { S, act, step, ui, charm, forge } = __shop;
     for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
-    act.place('forge'); Object.assign(__shop.hold.rec, { x: __shop.room().w - 1.5, z: 1 }); __shop.hold.problem = __shop.whyNot(__shop.room(), S.furniture, __shop.hold.rec); const at = __shop.hold.problem; act.drop();
     S.staff.smith = 1; S.mats = { hscale: 20, heartroot: 17, core: 11 };
     const short = forge.whyNotMake('magmaheart'); S.mats.core = 12;
     act.make('magmaheart'); S.day = S.craft.done - 1;
@@ -839,9 +831,9 @@ async function magma() {
     act.suitshow(); Object.assign(__shop.hold.rec, { x: 6, z: 4.5 }); __shop.hold.problem = __shop.whyNot(__shop.room(), S.furniture, __shop.hold.rec); const spot = __shop.hold.problem; act.drop();
     const g = __shop.pieces.get(S.furniture.find((f) => f.type === 'magmaheart')), moves = []; g.traverse((o) => { if (o.userData.tick) moves.push(o); });
     const look = () => moves.map((o) => o.position.y.toFixed(3) + o.scale.y.toFixed(3)).join(); const a = look(); step(0.4); __shop.draw();
-    return { at, short, left: Object.values(S.mats).join(), card, spot, charm: charm() - before, moving: moves.length > 15 && a !== look() };
+    return { short, left: Object.values(S.mats).join(), card, spot, charm: charm() - before, moving: moves.length > 15 && a !== look() };
   });
-  assert.deepEqual(made, { at: null, short: 'Needs more materials', left: '0,0,0', card: 'armor', spot: null, charm: 120, moving: true });
+  assert.deepEqual(made, { short: 'Needs more materials', left: '0,0,0', card: 'armor', spot: null, charm: 120, moving: true });
   await get(() => __shop.act.close());
   await snap('magma_shop', 0.5);
   await get(() => { const { S, act } = __shop; S.mats = { hscale: 8, heartroot: 17, core: 5 }; document.querySelector('#forge').click(); document.querySelector('.suit:last-of-type').scrollIntoView({ block: 'end' }); });
@@ -918,6 +910,78 @@ async function worn() {
   });
   assert(after.still === 0 && after.end === 'lost' && after.armor === null && after.pic === plain, JSON.stringify({ ...after, pic: after.pic === plain }));
   await browser.close();
+}
+
+// The rooms behind the shop: what an older save gets back, walking in, tapping things, heroes gathering.
+async function back() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  await get(() => {
+    __shop.act.buy('heal', 2);
+    const k = 'magicShopSave_v1', o = JSON.parse(localStorage[k]);
+    delete o.pots; delete o.early; delete o.seenBack;
+    Object.assign(o, { fame: 70, gold: 1000, music: false });
+    o.furniture.push({ id: 90, type: 'cauldron', x: 2, z: 5, rot: 0 }, { id: 91, type: 'cauldron', x: 5, z: 5, rot: 0 }, { id: 92, type: 'forge', x: 8, z: 5, rot: 0 });
+    localStorage[k] = JSON.stringify(o);
+  });
+  await page.reload(); await ready(page);
+  assert.deepEqual(await get(() => { const { S, brewsLeft, forge } = __shop; return [S.gold, S.pots, S.furniture.length, brewsLeft(), !!forge.forgeOf(), S.refund]; }), [1410, 1, 2, 4, true, undefined], 'an old shop gets its gold back once and keeps what it had');
+  await page.reload(); await ready(page);
+  assert.equal(await get(() => __shop.S.gold), 1410, 'only once');
+
+  await get(() => { const { S, act } = __shop; act.close(); S.early = {}; S.pots = 0; __shop.changed(); });
+  await page.click('#back');
+  const draw = (n = 60) => get((m) => { for (let i = 0; i < m; i++) { __shop.step(0.05); if (i % 6 === 0) __shop.draw(); } }, n);
+  await draw();
+  const plates = () => get(() => [...document.querySelectorAll('.spot:not([hidden])')].map((b) => b.textContent));
+  assert.deepEqual(await plates(), ['Brew potions'], 'level 3 has the cauldron only');
+  await snap('back_level3', 0);
+  await page.click('#back');
+  assert.equal(await get(() => __shop.ui.view + __shop.camera.position.x.toFixed(0).length), 'shop2', 'and back to the shop');
+
+  await get(() => { const { S } = __shop; Object.assign(S, { fame: 1900, gold: 9000, room: 1, armory: [{ id: 'dragonscale', fine: false }] }); S.staff.smith = 1; S.heroes = {}; for (const k of ['K', 'M', 'B']) S.heroes[k] = { n: 0, wins: 3, rest: 0, trip: null }; S.heroes.M.armor = { id: 'watchrobe', fine: false }; __shop.act.room(); });
+  assert.equal(await page.textContent('#back'), 'Back rooms, new!');
+  await page.click('#back');
+  await draw(10); await snap('back_opening', 0);
+  await draw(120);
+  const all = await plates();
+  for (const t of ['Brew potions', 'Forge', 'Finished armor', 'Plan an adventure', 'Bram', 'Torva', 'Mira']) assert(all.includes(t), `${t} in ${all}`);
+  await snap('back_all', 0);
+  // tap the map on Dragon's Peak
+  const tap = await get(() => { const { back, camera } = __shop, [x, z] = back.on(1130, 250), p = back.map.position.clone().set(300 + x, back.map.position.y + 0.02, z).project(camera); return [(p.x * 0.5 + 0.5) * innerWidth, (-p.y * 0.5 + 0.5) * innerHeight]; });
+  await page.mouse.click(...tap);
+  assert.deepEqual(await get(() => [__shop.ui.card?.type, __shop.ui.card?.place]), ['ask', 'peak'], 'the map opens the plan for the place you tap');
+  await get(() => { const { S, act, ui } = __shop; act.closetale(); S.store = { hero: 2 }; act.plan('K'); act.where('deep'); act.mate('M'); act.bag('K'); act.pack('hero'); act.sendhero(); act.close(); });
+  await draw(80);
+  const gone = await plates();
+  assert(!gone.includes('Bram') && !gone.includes('Mira') && gone.includes('Torva'), 'those on the road have left the table');
+  assert(await get(() => { const { back } = __shop, [x, z] = back.on(1090, 690); return Math.hypot(back.pawns.K.position.x - x, back.pawns.K.position.z - z) < 0.3; }), 'and their pieces stand on the map');
+  await get(() => __shop.go('back', 'war')); await draw(5); await snap('back_war', 0);
+  // the brew page walks you there and back again
+  await page.click('#back');
+  await page.click('#dock [data-arg=brew]');
+  assert.equal(await get(() => __shop.ui.view), 'back');
+  await draw(5); await snap('back_brew', 0);
+  await page.click('[data-act=close]');
+  assert.equal(await get(() => __shop.ui.view), 'shop');
+  // a hero who asks is noticed, then waits in the war room
+  const went = await get(() => {
+    const { S, act, step, shop, ui } = __shop; S.heroes = {}; S.heroAsked = 0; act.buy('heal', 8); act.close(); act.open();
+    for (let i = 0; i < 1400 && !shop.waiting; i++) step(0.05);
+    const k = shop.waiting; for (let i = 0; i < 240; i++) step(0.05);
+    return [!!k, document.querySelector('#call').textContent, document.querySelector('#call').hidden, shop.people.some((p) => p.hero === k)];
+  });
+  assert(went[0] && went[1].endsWith('waits in the war room') && !went[2] && !went[3], 'asker: ' + went);
+  await page.click('#call');
+  assert.deepEqual(await get(() => [__shop.ui.view, __shop.ui.card?.type, __shop.ui.card?.k === __shop.shop.waiting]), ['back', 'ask', true]);
+  await browser.close();
+  const ph = await open({ width: 390, height: 800 }, true, fromDisk);
+  await ph.page.evaluate(() => { Object.assign(__shop.S, { fame: 1900, gold: 900 }); __shop.act.close(); __shop.changed(); });
+  await ph.page.tap('#back');
+  await ph.page.evaluate(() => { for (let i = 0; i < 80; i++) { __shop.step(0.05); if (i % 8 === 0) __shop.draw(); } });
+  await ph.snap('back_phone', 0);
+  assert(await ph.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#side button:not([hidden])')].every((b) => b.getBoundingClientRect().right <= innerWidth)), 'the buttons fit a phone');
+  await ph.browser.close();
 }
 
 // Teams, one thing of each kind in a bag, and a shop that notices who walks in.
@@ -1016,7 +1080,7 @@ async function team() {
   await browser.close();
 }
 
-const all = { team, worn, magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
+const all = { back, team, worn, magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));

@@ -96,8 +96,9 @@ export const FURNITURE = {
   banner: { name: 'Banner', w: 1, d: 1, charm: 5, level: 2, cost: 45, tall: 3.15 },
   bigrug: { name: 'Purple rug', w: 3, d: 3, charm: 9, level: 3, cost: 110, flat: true },
   orb: { name: 'Crystal ball', w: 1, d: 1, charm: 11, level: 3, cost: 140 },
-  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 3, cost: 150, brews: true },
-  forge: { name: 'Forge', w: 3, d: 2, charm: 12, level: 5, cost: 260, tall: 3.2, forge: true },
+  // in the back rooms, free at their level; cost is what older shops paid, and the price of a second cauldron
+  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, level: 3, cost: 150, back: true },
+  forge: { name: 'Forge', w: 3, d: 2, level: 5, cost: 260, back: true },
   hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380, tall: 3 },
   statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600, tall: 3 },
 
@@ -268,3 +269,6 @@ export const ARMOR = {
 };
 export const MASTER = 1.25, BUYER = 0.6; // what masterwork adds to the worth, and a buyer's chance a day
 for (const [id, a] of Object.entries(ARMOR)) FURNITURE[id] = { name: a.name, made: id, w: 2, d: 1, charm: a.charm, cost: 0, tall: 3.1, scale: 0.85 };
+
+// The rooms behind the shop stand far off to the side in the same scene; x is where they start.
+export const BACK = { x: 300, forge: { type: 'forge', x: 306.9, z: 1.2, rot: 0 } };

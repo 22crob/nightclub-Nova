@@ -19,6 +19,8 @@ const fresh = () => ({
   // blueprints found: 1 is a torn half, 2 the whole plan
   plans: {},
   mats: {}, craft: null, armory: [],
+  // the back rooms: a second cauldron, what this shop had before its level, and the newest room you have seen (by level)
+  pots: 0, early: {}, seenBack: 0,
   music: true,
   stats: { opened: 0, sold: 0, bestProfit: 0 },
   furniture: [
@@ -29,12 +31,24 @@ const fresh = () => ({
 
 export const S = fresh();
 
+// Cauldrons and forges used to stand in the shop. Now the back rooms come with them, so pay those back.
+function moveToBack(d) {
+  const old = d?.furniture?.filter((f) => FURNITURE[f.type]?.back) ?? [];
+  if (!old.length) return;
+  const pots = old.filter((f) => f.type === 'cauldron').length, lv = LEVELS.filter((f) => d.fame >= f).length;
+  d.pots = pots > 1 ? 1 : 0; // a second cauldron is still something you buy
+  d.early = Object.fromEntries(old.filter((f) => lv < FURNITURE[f.type].level).map((f) => [f.type, true]));
+  d.refund = old.reduce((n, f) => n + FURNITURE[f.type].cost, 0) - d.pots * FURNITURE.cauldron.cost;
+  d.gold += d.refund;
+  d.furniture = d.furniture.filter((f) => !old.includes(f));
+}
 export function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
     if (d?.cellar) { d.store ??= d.cellar; delete d.cellar; }
     // stockers used to buy for you; give shops that already have one a room to carry from
     if (d?.staff?.stocker && !d.stockroom) { d.stockroom = 1; d.newRoom = true; }
+    moveToBack(d);
     if (d?.furniture) Object.assign(S, d, { stats: { ...S.stats, ...d.stats }, staff: { ...S.staff, ...d.staff } });
   } catch { /* no save, or storage is off: start fresh */ }
 }
@@ -136,7 +150,8 @@ export function addStock(id) {
 }
 
 // ---- brewing ----
-export const cauldrons = () => S.furniture.filter((f) => FURNITURE[f.type].brews).length;
+export const inBack = (type) => level() >= FURNITURE[type].level || !!S.early[type]; // 'cauldron' or 'forge'
+export const cauldrons = () => (inBack('cauldron') ? 1 + S.pots : 0);
 export const brewsLeft = () => Math.max(0, cauldrons() * BREWS - S.brews);
 // Herbs the heroes brought home are free.
 export function potCost(pot) {

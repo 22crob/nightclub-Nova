@@ -15,9 +15,10 @@ import { forgeOf, make, finish as finishArmor, wear, worthOf, armorName, priceOf
 import { makeMat } from './armor.js';
 import { slotOf, names, heroOf, nameOf, fullName, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek } from './heroes.js';
 import { makeHerb } from './herbs.js';
-import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO, MATS, ARMOR, PLANS } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares, stockOf } from './state.js';
-import { ui, render, hud, nearText, actionBar, toast, report, hideReport, heroCard, banner } from './ui.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO, MATS, ARMOR, PLANS, BACK } from './data.js';
+import { S, inBack, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares, stockOf } from './state.js';
+import { BackRooms } from './backrooms.js';
+import { newRoom, ui, render, hud, nearText, actionBar, toast, report, hideReport, heroCard, banner } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -62,7 +63,15 @@ const DAY = { sky: 0xa9d4e8, up: 0xdcefff, down: 0x9a7a58, h: 1.9, sun: 0xffe9c4
 const DUSK = { sky: 0xd98a6a, up: 0xffcfa8, down: 0x7a5048, h: 1.5, sun: 0xffa865, s: 2.2, glow: 0.7, pane: 0xffb98a };
 const NIGHT = { sky: 0x1b1a38, up: 0x8d8fe0, down: 0x5a3a3a, h: 1.15, sun: 0x9db2ff, s: 1.1, glow: 1, pane: 0x3c55b0 };
 let glow = 1;
+const CAVE = new THREE.Color(0x15121d);
 function light(k) {
+  if (ui.view === 'back') { // no daylight back there
+    scene.background.copy(CAVE); scene.fog.color.copy(CAVE);
+    hemi.color.set(0xa9a6e0); hemi.groundColor.set(0x5a4038); hemi.intensity = 1.25;
+    sun.color.set(0xffd0a0); sun.intensity = 1.5;
+    glow = 1;
+    return;
+  }
   const [a, b, f] = k < 0.6 ? [DAY, DUSK, Math.max(0, (k - 0.25) / 0.35)] : [DUSK, NIGHT, Math.min(1, (k - 0.6) / 0.3)];
   const mix = (c, key) => c.set(a[key]).lerp(new THREE.Color(b[key]), f), num = (key) => a[key] + (b[key] - a[key]) * f;
   mix(scene.background, 'sky'); scene.fog.color.copy(scene.background);
@@ -88,6 +97,56 @@ function resize() {
 }
 addEventListener('resize', resize);
 
+// Walk between the shop and the rooms behind it. at: 'work', 'war' or 'all'.
+let front = null;
+function go(view, at = 'all') {
+  const moved = ui.view !== view;
+  if (moved && view === 'back') { letGo(); pick(null); front = { pos: camera.position.clone(), to: controls.target.clone() }; }
+  ui.view = view;
+  const x = view === 'back' ? BACK.x : 0;
+  sun.position.set(x + 17, 18, 18);
+  sun.target.position.set(x + 7, 0, 6);
+  Object.assign(controls, view === 'back' ? { minAzimuthAngle: 0.1, maxAzimuthAngle: 1.45 } : { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity });
+  if (view === 'back') {
+    const [tx, y, z, far] = back.focus(at, camera.aspect < 1);
+    controls.target.set(tx, y, z);
+    controls.cursor.copy(controls.target);
+    controls.maxTargetRadius = 9;
+    scene.fog.near = 45; scene.fog.far = 90;
+    camera.position.copy(controls.target).add(new THREE.Vector3(0.5, 0.53, 0.68).normalize().multiplyScalar(far));
+    const n = newRoom();
+    if (n) {
+      if (n === HEROES.K.level) { back.shut(); banner('The war room', 'The old bookcase swings open', 'win'); } else banner('The workshop', 'Your cauldron is ready', 'win');
+      S.seenBack = n;
+      save();
+    }
+  } else if (moved) {
+    lookAtShop();
+    if (front) { camera.position.copy(front.pos); controls.target.copy(front.to); }
+  }
+  if (moved) { const v = $('veil'); v.className = ''; void v.offsetWidth; v.className = 'on'; }
+  syncBack();
+  placeLamps();
+}
+function syncBack() {
+  back.sync(shop.people.filter((p) => p.hero).map((p) => p.hero), ui.phase === 'open' && !S.staff.cashier);
+}
+// Name plates over things in the back.
+function drawSpots() {
+  const list = ui.view === 'back' && !ui.card && ui.phase !== 'report' ? back.spots() : [], box = $('spots');
+  while (box.children.length < list.length) { const b = document.createElement('button'); b.type = 'button'; box.append(b); }
+  [...box.children].forEach((b, i) => {
+    const s = list[i];
+    b.hidden = !s;
+    if (!s) return;
+    v.copy(s.at).project(camera);
+    b.hidden = Math.abs(v.x) > 0.97 || Math.abs(v.y) > 0.95;
+    b.className = `spot${s.main ? ' main' : ''}`;
+    if (b.textContent !== s.text) b.textContent = s.text;
+    Object.assign(b.dataset, { act: s.act, arg: s.arg, k: `spot${s.act}${s.act === 'suit' ? '' : s.arg}` });
+    b.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -50%)`;
+  });
+}
 function lookAtShop() {
   const { w, d, back } = room(), more = back ? back.w * 0.75 : 0, far = 8.5 + (w + d + more) * 0.95;
   controls.target.set((w + more) / 2, 0.9, d / 2 - more * 0.12);
@@ -112,6 +171,7 @@ function tag(p, cls, text, life) {
 const v = new THREE.Vector3();
 function moveTags() {
   for (const x of tags) {
+    x.el.hidden = (x.p.pos.x > BACK.x / 2) !== (ui.view === 'back');
     v.copy(x.p.pos).setY((x.cls === 'coin' ? 3 + x.age * 0.7 : 2.9) + (x.p.tall ?? 0)).project(camera);
     x.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
     if (x.cls === 'coin') x.el.style.opacity = Math.min(1, (x.life - x.age) * 2);
@@ -257,6 +317,7 @@ const pieces = new Map(); // record -> group
 let shell, hold = null, picked = null;
 
 const say = (p, text, life) => tag(p, 'bubble', text, life);
+const back = new BackRooms(scene);
 const shop = new Shop(scene, {
   say,
   hush: (p) => tags.filter((x) => x.p === p && x.cls === 'bubble').forEach(drop),
@@ -271,12 +332,12 @@ const shop = new Shop(scene, {
     heroSound('ask');
     callButton();
   },
-  heroGone() { callButton(); },
+  heroGone(p) { if (p && shop.waiting === p.hero) S.heroAsked = S.day; callButton(); },
   famous(p) { banner(fullName(p.hero), 'The whole shop turns to look', 'win'); },
   clang() {
     const f = forgeOf();
     if (!f) return;
-    pieces.get(f)?.userData.spark?.();
+    back.forge.userData.spark();
     if (audio?.state === 'running' && ui.phase !== 'report') { note(1480, 1440, 0, 0.28, 0.022, 'triangle'); note(2210, 2180, 0, 0.16, 0.012, 'triangle'); }
   },
   armorSold(p, rec, price) {
@@ -321,9 +382,9 @@ const shop = new Shop(scene, {
 });
 let levelAtOpen = 1;
 function callButton() {
-  const p = shop.asker, b = $('call');
-  b.hidden = !p || ui.phase !== 'open';
-  if (p) b.textContent = `Talk to ${nameOf(p.hero)}`;
+  const k = shop.asker?.hero ?? shop.waiting, b = $('call');
+  b.hidden = !k || ui.phase !== 'open';
+  if (k) b.textContent = shop.asker ? `Talk to ${nameOf(k)}` : `${nameOf(k)} waits in the war room`;
 }
 
 function rebuildRoom() {
@@ -344,8 +405,9 @@ function arrange() { // match the scene to the records
 }
 function syncAll() { for (const [rec, g] of pieces) syncGoods(g, rec); shell.stock?.sync(S.store); }
 function placeLamps() {
-  const { w, d, back } = room(), list = shell.sconces.map((x) => [x, 3.5, 1.1, 20, 9, 0xff9a45]);
-  if (back) list.push([w + back.w / 2, 3.9, back.d / 2, 34, 9, 0xffb877]);
+  const { w, d, back: store } = room(), list = ui.view === 'back' ? back.lamps() : shell.sconces.map((x) => [x, 3.5, 1.1, 20, 9, 0xff9a45]);
+  if (ui.view !== 'back') {
+  if (store) list.push([w + store.w / 2, 3.9, store.d / 2, 34, 9, 0xffb877]);
   list.push([w * 0.5, 5.4, d * 0.75, 30 + w * 1.6, 9 + w * 0.4, 0xffc690], [-2.6, 3.4, 6.4, 24, 9, 0xff9a45]);
   // the brightest pieces get the lamps that are left
   const lit = S.furniture.filter((f) => lightOf(f.type)).sort((a, b) => lightOf(b.type)[3] - lightOf(a.type)[3]);
@@ -353,6 +415,7 @@ function placeLamps() {
     const l = lightOf(f.type);
     const p = toFloor(f, l[0], l[2]);
     list.push([p.x, l[1] + (FURNITURE[f.type].y ?? 0), p.z, l[3], l[4], l[5]]);
+  }
   }
   lamps.forEach((l, i) => {
     const q = list[i];
@@ -388,6 +451,7 @@ function updateHold() {
 }
 // gift: { list, i } for a piece you already own, waiting in S.gifts or S.armory
 function takeInHand(type, from, gift) {
+  if (ui.view === 'back') go('shop');
   letGo();
   pick(null);
   const rec = from ? { ...from } : { type, x: room().w / 2, z: room().d / 2, rot: 0 };
@@ -492,6 +556,12 @@ canvas.addEventListener('pointermove', (e) => { if (hold && e.pointerType === 'm
 canvas.addEventListener('pointerup', (e) => {
   if (!down || e.button || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) return;
   down = null;
+  if (ui.view === 'back') {
+    aim(e);
+    const h = back.hit(ray);
+    if (h) act[h[0]](h[1]);
+    return;
+  }
   if (ui.phase !== 'prep') { // tap the hero to talk
     aim(e);
     if (shop.asker && ray.intersectObject(shop.asker.obj, true).length) act.meet();
@@ -535,8 +605,29 @@ function paint(kind, set, key) {
 }
 
 const act = {
-  tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; ui.brewNote = null; render(); resize(); },
-  close() { ui.tab = null; render(); resize(); },
+  tab(a) {
+    letGo(); pick(null);
+    ui.tab = ui.tab === a ? null : a;
+    ui.brewNote = null;
+    // brewing, the forge and the heroes are in the back: go and look, and come back afterwards
+    const at = ui.tab && { brew: inBack('cauldron') && 'work', forge: forgeOf() && 'work', heroes: level() >= HEROES.K.level && 'war' }[ui.tab];
+    if (at) { ui.visit ||= ui.view !== 'back'; go('back', at); } else if (ui.visit || ui.tab === 'build') { ui.visit = false; if (ui.view === 'back') go('shop'); }
+    render(); resize();
+  },
+  close() { if (ui.tab) act.tab(ui.tab); },
+  back() {
+    ui.tab = null; ui.visit = false;
+    go(ui.view === 'back' ? 'shop' : 'back');
+    render(); resize();
+  },
+  pots() { if (!S.pots && inBack('cauldron') && pay(FURNITURE.cauldron.cost)) { S.pots = 1; syncBack(); save(); render(); } },
+  planmap(q) { // tapped the map
+    if (q && PLACES[q].level > level()) { toast(`${PLACES[q].name} opens at level ${PLACES[q].level}.`); return; }
+    const k = Object.keys(HEROES).find(atHome);
+    if (!k) { toast('Nobody is here to send right now.'); return; }
+    act.plan(k);
+    if (q) act.where(q);
+  },
   cat(a) { ui.buildCat = a; render(); },
   shelf(a) { ui.stockCat = a; ui.shelf = null; render(); },
   // while you're open, deliveries go to the back and the stocker brings them out
@@ -552,6 +643,7 @@ const act = {
       S.storeDoor = door;
     }
     if (!pay(r.cost)) return;
+    if (ui.view === 'back') go('shop');
     S.stockroom++;
     rebuildRoom();
     lookAtShop();
@@ -606,7 +698,13 @@ const act = {
     heroCard();
     suitGone();
   },
-  meet() { if (shop.asker) act.plan(shop.asker.hero); },
+  meet() {
+    if (shop.asker) { act.plan(shop.asker.hero); return; }
+    if (!shop.waiting) return;
+    go('back', 'war');
+    act.plan(shop.waiting);
+    render();
+  },
   plan(k) { // from the Heroes page, or with the hero standing there
     if (!atHome(k)) return;
     ui.card = { type: 'ask', k, place: Object.keys(PLACES).find((q) => PLACES[q].level <= level()), gear: [], mates: {}, bag: k };
@@ -648,6 +746,7 @@ const act = {
     const k = ui.card?.k;
     ui.card = null;
     heroCard();
+    if (shop.waiting && (!k || shop.waiting === k)) { S.heroAsked = S.day; shop.waiting = null; callButton(); }
     if (shop.asker && (!k || shop.asker.hero === k)) { S.heroAsked = S.day; shop.sendAway(shop.asker, 'Another day, then.'); }
   },
   closetale() { ui.card = null; heroCard(); },
@@ -665,7 +764,7 @@ const act = {
     const where = r.below ? ` ${r.below === 1 ? 'One waits' : `${r.below} wait`} in the back for shelf space.` : '';
     ui.brewNote = r.id ? { id: r.id, cls: r.found ? 'found' : '', text: (r.found ? `You discovered a recipe: ${name}!` : `3 bottles of ${name}.`) + where }
       : { cls: 'dud', text: `It fizzled. ${nearText(r.near)}` };
-    for (const g of pieces.values()) g.userData.splash?.(key);
+    back.splash(key);
     brewSound(!!r.id);
     syncAll();
     save();
@@ -675,10 +774,10 @@ const act = {
   turn,
   move() { const r = picked; takeInHand(r.type, r); },
   cancel() { letGo(); pick(null); render(); },
-  sell() { const r = picked; if (FURNITURE[r.type].forge && S.craft) { toast('Your blacksmith is still working here.'); return; } pick(null); sellFurniture(r); changed(); },
+  sell() { const r = picked; pick(null); sellFurniture(r); changed(); },
   wall: (k) => paint('wall', WALLS, k),
   floor: (k) => paint('floor', FLOORS, k),
-  room() { if (ROOMS[S.room + 1] && pay(ROOMS[S.room + 1].cost)) { S.room++; const back = rehang(); rebuildRoom(); lookAtShop(); changed(); toast(back ? 'The shop is bigger! Something no longer fit on the walls, so you got its gold back.' : 'The walls are moved and the paint is dry. Enjoy the space!'); } },
+  room() { if (ROOMS[S.room + 1] && pay(ROOMS[S.room + 1].cost)) { if (ui.view === 'back') go('shop'); S.room++; const back = rehang(); rebuildRoom(); lookAtShop(); changed(); toast(back ? 'The shop is bigger! Something no longer fit on the walls, so you got its gold back.' : 'The walls are moved and the paint is dry. Enjoy the space!'); } },
   till() { if (S.till < 3 && pay(TILL.costs[S.till])) { S.till++; changed(); } },
   sign() { if (S.sign < 3 && pay(SIGN.costs[S.sign])) { S.sign++; changed(); } },
   speed() { ui.speed = { 1: 2, 2: 4, 4: 1 }[ui.speed]; render(); },
@@ -690,6 +789,8 @@ const act = {
     pick(null);
     ui.tab = null;
     levelAtOpen = level();
+    if (ui.view === 'back') go('shop');
+    ui.visit = false;
     shop.openDoors();
     ui.phase = 'open';
     render();
@@ -718,7 +819,7 @@ const act = {
   },
   hire(k) {
     const at = S.staff[k], d = STAFF[k];
-    if (at >= 3 || (!at && (level() < d.level || (k === 'stocker' && !S.stockroom) || (k === 'smith' && !forgeOf()))) || !pay(at ? d.train[at - 1] : d.hire)) return;
+    if (at >= 3 || (!at && (level() < d.level || (k === 'stocker' && !S.stockroom))) || !pay(at ? d.train[at - 1] : d.hire)) return;
     S.staff[k]++;
     if (!at) toast(`Your new ${d.name.toLowerCase()} has started work`);
     staffChanged();
@@ -738,6 +839,7 @@ const act = {
     if (ui.phase !== 'prep') return toast('Finish the day first.');
     if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'This erases your shop. Tap again to start over.'; return; }
     reset();
+    if (ui.view === 'back') go('shop');
     heroPics();
     ui.pot = [];
     rebuildRoom();
@@ -808,6 +910,7 @@ function draw() {
   const k = ui.phase === 'prep' ? 0 : ui.phase === 'open' ? shop.time / DAY_LENGTH : 1;
   shown += (k - shown) * 0.06;
   light(shown);
+  if (ui.view === 'back') { syncBack(); back.tick(t); }
   controls.update();
   shell.update(camera);
   for (const [rec, g] of pieces) if (FURNITURE[rec.type].wall) g.visible = shell.sees(hold?.from === rec ? hold.rec.rot : rec.rot);
@@ -815,6 +918,7 @@ function draw() {
   for (const l of lamps) l.intensity = l.userData.power * glow * (1 + Math.sin(t * 8 + l.userData.t * 5) * 0.05);
   $('clock').style.width = `${Math.min(100, k * 100)}%`;
   moveTags();
+  drawSpots();
   composer.render();
 }
 
@@ -823,8 +927,9 @@ lookAtShop();
 if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
+if (S.refund) { toast(`Your workshop moved behind the shop, and you got ${S.refund} gold back. Tap Back rooms to see it.`); delete S.refund; save(); }
 const clock = new THREE.Clock();
-window.__shop = { makeHero, undress, moving, scene, Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, stock: stockOf, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR, PLANS }, forge: { whyNotMake, worthOf }, heroes: { slotOf, heroOf, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { back, go, makeHero, undress, moving, scene, Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, stock: stockOf, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR, PLANS }, forge: { whyNotMake, worthOf, forgeOf }, heroes: { slotOf, heroOf, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;
