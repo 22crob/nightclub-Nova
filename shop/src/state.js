@@ -6,7 +6,7 @@ const KEY = 'magicShopSave_v1';
 const fresh = () => ({
   gold: START_GOLD, day: 1, fame: 0, room: 0, till: 0, sign: 0, wall: 'plaster', floor: 'oak',
   ownedPaint: ['plaster', 'oak'], prices: {}, news: -1, history: [], nextId: 3,
-  staff: { cashier: 0, stocker: 0 }, noRefill: {}, auto: false,
+  staff: { cashier: 0, stocker: 0, smith: 0 }, noRefill: {}, auto: false,
   // brewing: recipes you know, mixes that failed, batches made today, home-made bottles
   // not yet sold
   recipes: { heal: 1 }, tried: [], brews: 0, brewed: {},
@@ -15,6 +15,8 @@ const fresh = () => ({
   // heroes: each one's name number, wins and adventure; decorations they found (gifts)
   // and free herbs (pouch) not used yet
   heroes: {}, heroAsked: 0, gifts: [], pouch: {}, tales: [], fallen: [],
+  // the forge: materials, what the blacksmith is making, and finished armor not on show
+  mats: {}, craft: null, armory: [],
   music: true,
   stats: { opened: 0, sold: 0, bestProfit: 0 },
   furniture: [
@@ -220,7 +222,7 @@ export function pickNews() {
 
 // Closes the books on a day.
 export function closeDay(log) {
-  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost + log.loot - log.gear - rent - pay };
+  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost + log.loot - log.gear + log.armor - rent - pay };
   S.gold = Math.max(0, S.gold - rent - pay);
   S.stats.bestProfit = Math.max(S.stats.bestProfit, r.profit);
   S.history.push({ day: r.day, profit: r.profit });

@@ -4,12 +4,13 @@ import { Bucket, makePotion, POTIONS, rnd, reseed } from './build.js';
 import { makeItem, makeChar, clips } from './models.js';
 import { ITEMS, FURNITURE } from './data.js';
 import { DECOR, GLOW } from './decor.js';
+import { suit } from './armor.js';
+import { moving } from './motion.js';
 
 const WOOD = 0x8a5233, DARK = 0x5a3424, LIGHT = 0xb67a48, STONE = 0x8a8796, IRON = 0x4c4f5e, BRASS = 0xd9a441;
 const PI = Math.PI;
 
-// Flames and other moving bits, updated every frame while their piece exists.
-export const moving = new Set();
+export { moving };
 const flameGeo = new THREE.LatheGeometry(
   [[0, 0], [0.3, 0.12], [0.36, 0.34], [0.2, 0.7], [0, 1.15]].map((p) => new THREE.Vector2(...p)), 7);
 const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.3, 1.6, 0.45) });
@@ -214,6 +215,42 @@ const BUILD = {
       moving.add(m);
     }
   },
+  // the blacksmith stands behind the anvil, at SMITH in walk.js
+  forge(g, b) {
+    for (let r = 0; r < 3; r++) for (const s of [-1, 1]) b.box(0.36, 0.44, 1.5, STONE, -0.75 + s * 0.5, 0.22 + r * 0.45, -0.15, 0, 0, 0, 0.1);
+    b.box(1.36, 0.5, 1.5, 0x3a3038, -0.75, 0.25, -0.15);
+    b.box(0.7, 1.4, 0.08, 0x1d1620, -0.75, 0.9, -0.84);
+    b.box(1.5, 0.2, 1.62, IRON, -0.75, 1.45, -0.15);
+    for (let r = 0; r < 4; r++) b.box(1.24 - r * 0.2, 0.46, 1.24 - r * 0.22, STONE, -0.75, 1.76 + r * 0.45, -0.3, 0, 0, 0, 0.1);
+    for (let i = 0; i < 9; i++) b.add(new THREE.IcosahedronGeometry(0.11, 0), i % 3 ? 0x2a2328 : 0x6b2c1c, -1 + (i % 5) * 0.13, 0.54, -0.2 + Math.floor(i / 5) * 0.3);
+    flame(g, -0.75, 0.5, 0.05, 0.75, true);
+    flame(g, -0.95, 0.5, 0.25, 0.45, true);
+    flame(g, -0.55, 0.5, 0.25, 0.5, true);
+    // anvil, water barrel, a hot bar
+    b.cyl(0.3, 0.34, 0.5, WOOD, 0.85, 0.25, 0.45, 9);
+    b.cyl(0.345, 0.35, 0.07, IRON, 0.85, 0.36, 0.45, 9);
+    b.box(0.4, 0.2, 0.26, IRON, 0.85, 0.6, 0.45);
+    b.box(0.74, 0.17, 0.34, 0x5d6173, 0.85, 0.78, 0.45);
+    b.add(new THREE.ConeGeometry(0.12, 0.34, 8), 0x5d6173, 0.34, 0.79, 0.45, 0, 0, PI / 2);
+    b.cyl(0.25, 0.2, 0.55, WOOD, 0.1, 0.28, 0.72, 9);
+    b.cyl(0.255, 0.25, 0.06, IRON, 0.1, 0.45, 0.72, 9);
+    b.cyl(0.2, 0.2, 0.02, 0x3f8fc4, 0.1, 0.55, 0.72, 9);
+    const hot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.1), fireMat);
+    hot.position.set(0.9, 0.89, 0.47);
+    hot.userData.own = true;
+    g.add(hot);
+    // sparks fly when the hammer lands
+    const s = new Bucket(flameMat);
+    for (let i = 0; i < 12; i++) { const a = i * 0.55, r = 0.15 + (i % 4) * 0.11; s.box(0.035, 0.035, 0.035, 0xffffff, Math.cos(a) * r, (i % 5) * 0.1, Math.sin(a) * r * 0.7); }
+    const sparks = s.build(g, false);
+    sparks.userData.own = true;
+    sparks.position.set(0.9, 0.92, 0.47);
+    sparks.visible = false;
+    let hit = false, at = -9;
+    g.userData.spark = () => { hit = true; };
+    sparks.userData.tick = (t) => { if (hit) { hit = false; at = t; } const k = (t - at) / 0.28; sparks.visible = k >= 0 && k < 1; sparks.scale.setScalar(0.5 + k); };
+    moving.add(sparks);
+  },
   hearth(g, b) {
     for (let r = 0; r < 4; r++) for (const s of [-1, 1]) b.box(0.55, 0.42, 0.86, STONE, s * 1.1, 0.22 + r * 0.44, 0, 0, 0, 0, 0.1);
     b.box(2.8, 0.42, 0.88, STONE, 0, 1.98, 0);
@@ -245,15 +282,16 @@ const BUILD = {
 // Lights a piece brings: [x, y, z, power, reach, colour]
 const LIGHT_OF = {
   candles: [0, 2.2, 0.3, 12, 7, 0xffa04a], orb: [0, 2, 0.2, 8, 5, 0x9a6bff],
-  cauldron: [0, 2, 0, 9, 5, 0x5cff7a], hearth: [0, 1.2, 1.1, 34, 11, 0xff7a2e],
+  cauldron: [0, 2, 0, 9, 5, 0x5cff7a], forge: [-0.75, 1, 1.1, 26, 8, 0xff7a2e],
+  rootbound: [0, 1.7, 1, 5, 4, 0xffc45a], watchrobe: [0, 1.6, 1.3, 9, 5, 0x9a4dff], dragonscale: [0, 1.8, 1.1, 6, 4, 0xff7a2a], hearth: [0, 1.2, 1.1, 34, 11, 0xff7a2e],
 };
 export const lightOf = (type) => LIGHT_OF[type] ?? GLOW[type];
 
 export function buildPiece(type) {
   const g = new THREE.Group(), b = new Bucket();
   reseed(type.length * 977 + type.charCodeAt(0) * 31);
-  (BUILD[type] ?? DECOR[type])(g, b);
-  finish(b, g, !FURNITURE[type].flat);
+  if (FURNITURE[type].made) suit(type, g);
+  else { (BUILD[type] ?? DECOR[type])(g, b); finish(b, g, !FURNITURE[type].flat); }
   g.scale.setScalar(FURNITURE[type].scale ?? 1);
   g.userData.goods = [];
   return g;

@@ -1,6 +1,7 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH, HEROES, HERO, PLACES } from './data.js';
-import { heroOf, nameOf, fullName, titleOf, heroPull, odds, help, gearFor, inHand, findName } from './heroes.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH, HEROES, HERO, PLACES, MATS, ARMOR } from './data.js';
+import { kindOf, forgeOf, matCount, matName, hasMats, worthOf, armorName, priceOfArmor, craftDays, whyNotMake } from './forge.js';
+import { heroOf, nameOf, fullName, titleOf, heroPull, odds, help, gearFor, inHand } from './heroes.js';
 import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone, sparesList } from './state.js';
 import { slotsOf } from './furniture.js';
 
@@ -23,7 +24,9 @@ export function hud(time) {
 }
 
 function priceMood(id) {
-  const r = priceOf(id) / (ITEMS[id].base * (wanted(id) ? 1.3 : 1));
+  return moodOf(priceOf(id) / (ITEMS[id].base * (wanted(id) ? 1.3 : 1)));
+}
+function moodOf(r) {
   if (r < 0.85) return ['Bargain', 'good'];
   if (r <= 1.03) return ['Fair', 'good'];
   if (r <= 1.2) return ['Steep', 'warn'];
@@ -112,11 +115,11 @@ function buildPanel() {
     const cards = (want) => `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && want(f)).map(([k, f]) => {
       const ok = unlocked(f);
       return `<button type="button" class="card" data-act="place" data-arg="${k}" data-k="place${k}"${!ok || S.gold < f.cost ? ' disabled' : ''}>
-        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : f.wall ? ', wall' : ''}`}</span>
+        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : f.forge ? ', makes armor' : f.wall ? ', wall' : ''}`}</span>
         <span>${ok ? coin + f.cost : `Level ${f.level}`}</span></button>`;
     }).join('')}</div>`;
     const gifts = S.gifts.length ? `<h3>Found by your heroes<span>free to place</span></h3><div class="cards">${S.gifts.map((k) => `<button type="button" class="card" data-act="gift" data-arg="${k}" data-k="gift${k}"><img src="${ui.thumbs[k]}" alt=""><b>${FURNITURE[k].name}</b><span>${FURNITURE[k].charm} charm</span></button>`).join('')}</div><h3>To buy</h3>` : '';
-    body = (ui.buildCat !== 'decor' ? cards((f) => f.cat) : gifts + cards((f) => f.charm && !f.set) + Object.entries(SETS).map(([k, s]) =>
+    body = (ui.buildCat !== 'decor' ? cards((f) => f.cat) : gifts + cards((f) => f.charm && !f.set && !f.made) + Object.entries(SETS).map(([k, s]) =>
       `<h3>${s.name}<span>${setCount(k)}/${setPieces(k).length} placed</span></h3><p class="note set">${setDone(k) ? `Complete: ${s.charm} extra charm.` : `Place all six for ${s.charm} extra charm.`}</p>${cards((f) => f.set === k)}`).join('')) + `<p class="note">${ui.buildCat === 'decor'
       ? 'Charm brings in more customers, and they pay more. Repeats of the same piece count for less.'
       : 'Tap a piece in the shop to move, turn or sell it.'}</p>`;
@@ -143,7 +146,7 @@ function growPanel() {
 function staffPanel() {
   const lv = level();
   const rows = Object.entries(STAFF).map(([k, d]) => {
-    const at = S.staff[k], need = at ? '' : lv < d.level ? `Needs level ${d.level}` : k === 'stocker' && !S.stockroom ? 'Needs a stockroom (see Grow)' : '', locked = !!need;
+    const at = S.staff[k], need = at ? '' : lv < d.level ? `Needs level ${d.level}` : k === 'stocker' && !S.stockroom ? 'Needs a stockroom (see Grow)' : k === 'smith' && !forgeOf() ? 'Needs a forge (see Build)' : '', locked = !!need;
     return `<div class="hire"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>${d.name}${at ? `, skill ${at}` : ''}</b><span>${d.about}</span>
       <span>${at ? `${d.skill[at - 1]} ` : ''}Paid ${d.wage[Math.max(0, at - 1)]} a day.</span>
       <div class="acts">${!at ? btn('hire', locked ? need : `Hire for ${coin}${d.hire}`, { arg: k, cls: 'go', off: locked || S.gold < d.hire })
@@ -168,7 +171,7 @@ function heroPanel() {
       : t ? `At ${PLACES[t.place].name}. ${t.back <= S.day ? 'Due back today.' : `Back in ${days(t.back - S.day)}.`}`
       : h.rest > S.day ? (h.wins || S.tales.some((q) => q.who === nameOf(k)) ? `Resting for ${days(h.rest - S.day)}.` : `On the way to town. ${days(h.rest - S.day)} to go.`) : 'In town. May drop by while you’re open.';
     return `<div class="hire${locked ? ' locked' : ''}"><img src="${ui.thumbs['hero' + k]}" alt=""><div class="what"><b>${locked ? `A ${d.class.toLowerCase()}` : fullName(k)}</b><span>${locked ? '' : `${d.class}, ${h.wins} ${h.wins === 1 ? 'adventure' : 'adventures'} won. `}${where}</span>
-      ${t ? `<span class="mix">Took ${t.gear.map((g) => `<img src="${ui.thumbs[g.id]}" alt="${ITEMS[g.id].name}" title="${ITEMS[g.id].name}">`).join('')}</span>` : ''}</div></div>`;
+      ${h.armor ? `<span class="good">Wears ${armorName(h.armor)}, +${ARMOR[h.armor.id].help}%</span>` : ''}${t ? `<span class="mix">Took ${t.gear.map((g) => `<img src="${ui.thumbs[g.id]}" alt="${ITEMS[g.id].name}" title="${ITEMS[g.id].name}">`).join('')}</span>` : ''}</div></div>`;
   }).join('');
   const pull = Math.round(heroPull() * 100);
   return `<p>Heroes come in looking for a backer. Give them gear from your shelves, and you get half the treasure if they make it home.</p>${rows}
@@ -176,20 +179,31 @@ function heroPanel() {
     ${S.tales.length ? `<h3>Tales</h3>${S.tales.map((t) => `<div class="tale ${t.end}"><b>Day ${t.day}: ${t.name}, ${PLACES[t.place].name}</b><p>${t.text}</p><span>${outcome(t)}</span></div>`).join('')}` : ''}
     ${S.fallen.length ? `<p class="note">Never forgotten: ${S.fallen.join(', ')}.</p>` : ''}`;
 }
-const outcome = (t) => (t.end === 'lost' ? 'Never came home.' : `Brought you ${t.gold} gold${t.find || t.herbs ? ` and ${t.herbs ? `${t.herbs.n} × ` : 'a find: '}${findName(t).toLowerCase()}` : ''}.`);
+const outcome = (t) => (t.end === 'lost' ? 'Never came home.' : `Brought you ${list([`${t.gold} gold`, ...Object.entries(t.mats ?? {}).map(([m, n]) => `${n} ${matName(m, n)}`), ...(t.find ? [`a find: ${FURNITURE[t.find].name.toLowerCase()}`] : [])])}.`);
+const matChips = (o, text, full) => `<div class="mats">${Object.entries(o).map(([m, n]) => `<div class="${full?.(m, n) ? 'full' : ''}"><img src="${ui.thumbs[m]}" alt=""><span>${text(m, n)}</span></div>`).join('')}</div>`;
 
 // The card over the game: a hero asking for help, or the tale of one who is back.
 export function heroCard() {
   const c = ui.card, el = $('taleCard'), top = el.scrollTop, key = document.activeElement?.dataset?.k;
   $('tale').hidden = !c;
   if (!c) return;
-  if (c.type === 'ask') {
+  if (c.type === 'armor') { // finished armor: just made (i: its place in the armory) or on its stand (rec)
+    const a = c.rec ?? S.armory[c.i], id = kindOf(a), d = ARMOR[id], [word, tone] = moodOf(c.rec ? priceOfArmor(a) / worthOf(a) : 1);
+    const heroes = Object.keys(HEROES).filter((k) => HEROES[k].level <= level());
+    el.innerHTML = `<div class="armorcard"><img src="${ui.thumbs[id]}" alt=""><h2>${c.fresh ? `${armorName(a)} is finished!` : armorName(a)}</h2><p class="dim">${d.about}</p>
+      <p>${d.charm} charm on show. A fair price is ${coin}${fmt(worthOf(a))}.</p>
+      ${c.rec ? (a.sale ? `<div class="price">${btn('suitprice', '−', { arg: -1, cls: 'small' })}<output>${coin}${fmt(priceOfArmor(a))}</output>${btn('suitprice', '+', { arg: 1, cls: 'small' })}<em class="${tone}">${word}</em></div><p class="dim">For sale. A rich buyer may stop by on any day.</p>` : '<p class="dim">On show only. Nobody can buy it.</p>') : ''}</div>
+      <div class="stack">${c.rec ? btn('suitsale', a.sale ? 'Stop selling it' : 'Put it up for sale', { cls: a.sale ? '' : 'go' }) : btn('suitshow', ui.phase === 'prep' ? 'Put it in the shop' : 'You can place it once the day is over', { cls: 'go', off: ui.phase !== 'prep' })}
+      ${heroes.map((k) => btn('suitwear', heroOf(k).trip ? `${nameOf(k)} is away` : `Give it to ${nameOf(k)}: +${d.help}% on every adventure`, { arg: k, off: !!heroOf(k).trip })).join('')}
+      ${c.rec ? btn('suitstore', 'Take it off the floor') : ''}${btn('closetale', c.rec ? 'Done' : 'Decide later', { cls: 'quiet' })}</div>`;
+  } else if (c.type === 'ask') {
     const { k, place, gear } = c, p = PLACES[place], n = odds(k, place, gear), [word, tone] = mood(n);
-    el.innerHTML = `<div class="who"><img src="${ui.thumbs['hero' + k]}" alt=""><div><h2>${fullName(k)}</h2><p>${heroOf(k).wins ? '“Back again! Fill my pack, and I’ll fill your purse.”' : '“I have courage, but no coin. Lend me some gear, and half the treasure is yours.”'}</p></div></div>
+    el.innerHTML = `<div class="who"><img src="${ui.thumbs['hero' + k]}" alt=""><div><h2>${fullName(k)}</h2><p>${heroOf(k).wins ? '“Back again! Fill my pack, and I’ll fill your purse.”' : '“I have courage, but no coin. Lend me some gear, and half the treasure is yours.”'}</p>${heroOf(k).armor ? `<span class="good">Wears ${armorName(heroOf(k).armor)}, +${ARMOR[heroOf(k).armor.id].help}%</span>` : ''}</div></div>
       <h3>Where to?</h3><div class="places">${Object.entries(PLACES).map(([q, d]) => {
         const ok = unlocked(d);
         return `<button type="button" class="place${q === place ? ' on' : ''}" data-act="where" data-arg="${q}" data-k="where${q}"${ok ? '' : ' disabled'}><b>${d.name}</b><span>${ok ? `${days(d.days)}, ${coin}${d.gold[0]} to ${fmt(d.gold[1])} for you` : `Level ${d.level}`}</span></button>`;
       }).join('')}</div><p class="dim">${p.about}</p>
+      ${matChips(p.mats, (m, [a, b]) => `${a} to ${b} ${matName(m, 2)}<br><span class="dim">you have ${matCount(m)}</span>`)}
       <h3>Pack their bag<span>${gear.length} of ${HERO.slots}</span></h3>
       <div class="cards gear">${gearFor(k, place).map((id) => {
         const on = gear.includes(id);
@@ -201,20 +215,20 @@ export function heroCard() {
   } else {
     const t = c.tale, got = [];
     if (t.gold) got.push(`<figure><i class="gold big"></i><figcaption>${fmt(t.gold)} gold</figcaption></figure>`);
-    if (t.find) got.push(`<figure><img src="${ui.thumbs[t.find]}" alt=""><figcaption>${findName(t)}</figcaption></figure>`);
-    if (t.herbs) got.push(`<figure><img src="${ui.thumbs[t.herbs.id]}" alt=""><figcaption>${t.herbs.n} × ${findName(t)}</figcaption></figure>`);
+    if (t.find) got.push(`<figure><img src="${ui.thumbs[t.find]}" alt=""><figcaption>${FURNITURE[t.find].name}</figcaption></figure>`);
+    for (const [m, n] of Object.entries(t.mats ?? {})) got.push(`<figure><img src="${ui.thumbs[m]}" alt=""><figcaption>${n} ${matName(m, n)}</figcaption></figure>`);
     const names = (a) => list(a.map((id) => ITEMS[id].name.toLowerCase()));
     el.innerHTML = `<div class="told ${t.end}"><img src="${ui.thumbs['hero' + t.k]}" alt=""><h2>${t.end === 'win' ? `${t.name} is back!` : t.end === 'hurt' ? `${t.name} limps home` : `${t.name} is gone`}</h2>
       <p class="dim">${PLACES[t.place].name}</p><p class="quote">${t.text}</p>
       ${t.epic ? '<p class="good"><b>A secret treasure room! Twice the gold.</b></p>' : ''}${got.length ? `<h3>Your share</h3><div class="soon">${got.join('')}</div>` : ''}
-      ${t.kept.length ? `<p>Back in your shop: ${names(t.kept)}.</p>` : ''}${t.gone.length ? `<p class="dim">${t.end === 'win' ? 'Used up' : 'Lost'}: ${names(t.gone)}.</p>` : ''}
+      ${t.kept.length ? `<p>Back in your shop: ${names(t.kept)}.</p>` : ''}${t.gone.length ? `<p class="dim">${t.end === 'win' ? 'Used up' : 'Lost'}: ${names(t.gone)}.</p>` : ''}${t.armor ? `<p class="dim">The ${ARMOR[t.armor].name} was lost too.</p>` : ''}
       ${t.find ? '<p>Place it from Build, under Decorations. It’s free.</p>' : ''}${t.rank ? `<p class="good"><b>${t.who} is now known as ${t.who} ${t.rank}.</b></p>` : ''}
       ${t.end === 'hurt' ? `<p>${t.who} needs ${days(HERO.rest)} of rest.</p>` : ''}</div>
       ${btn('closetale', t.end === 'win' ? 'Well done!' : t.end === 'hurt' ? 'Get some rest' : 'Rest well', { cls: 'go wide' })}`;
   }
   el.scrollTop = c.shown ? top : 0;
   c.shown = true;
-  (el.querySelector(`[data-k="${key}"]`) ?? el.querySelector(c.type === 'ask' ? '.place.on' : '.go'))?.focus({ preventScroll: true });
+  (el.querySelector(`[data-k="${key}"]`) ?? el.querySelector(c.type === 'ask' ? '.place.on' : '.go, button'))?.focus({ preventScroll: true });
 }
 let bannerOff;
 export function banner(title, text, cls) {
@@ -227,7 +241,23 @@ export function banner(title, text, cls) {
   bannerOff = setTimeout(() => { el.className = ''; }, 3600);
 }
 
-const PANELS = { heroes: ['Heroes', heroPanel],  brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
+function forgePanel() {
+  const f = forgeOf(), def = FURNITURE.forge, lv = level(), c = S.craft, from = (m) => Object.values(PLACES).find((p) => p.mats[m]).name;
+  const top = !f ? `<div class="lead"><img src="${ui.thumbs.forge}" alt=""><p>Heroes bring home materials no shop sells. With a forge and a blacksmith, you can turn them into armor.</p></div>
+      ${btn('place', lv < def.level ? `Needs level ${def.level}` : `Buy a forge for ${coin}${def.cost}`, { arg: 'forge', cls: 'go wide', off: ui.phase !== 'prep' || lv < def.level || S.gold < def.cost })}`
+    : !S.staff.smith ? `<p class="warn">The fire is lit, but nobody is at the anvil.</p>${btn('hire', `Hire a blacksmith for ${coin}${STAFF.smith.hire}`, { arg: 'smith', cls: 'go wide', off: S.gold < STAFF.smith.hire })}`
+    : c ? `<div class="store"><div class="line"><b>Making ${armorName(c)}</b><span>ready ${c.done - S.day <= 1 ? 'tomorrow' : `in ${days(c.done - S.day)}`}</span></div><div class="bar"><i style="width:${Math.max(8, ((S.day - c.from) / (c.done - c.from)) * 100)}%"></i></div></div>` : '<p>Your blacksmith is ready to work.</p>';
+  const own = [...S.armory.map((a, i) => [a, 'In the back', btn('suit', 'Choose', { arg: i })]), ...S.furniture.filter((q) => FURNITURE[q.type].made).map((q) => [q, q.sale ? `For sale at ${coin}${fmt(priceOfArmor(q))}` : 'On show', btn('suitrec', 'Change', { arg: q.id })])];
+  return `${top}<h3>Materials</h3>${matChips(MATS, (m) => `${matCount(m)} ${matName(m, matCount(m))}<br><span class="dim">${from(m)}</span>`)}
+    ${own.length ? `<h3>Your armor</h3>${own.map(([a, t, b]) => `<div class="row recipe"><img src="${ui.thumbs[kindOf(a)]}" alt=""><div class="what"><b>${armorName(a)}</b><span>${t}</span></div>${b}</div>`).join('')}` : ''}
+    <h3>Armor sets</h3>${Object.entries(ARMOR).map(([id, a]) => {
+      const no = whyNotMake(id);
+      return `<div class="suit${hasMats(id) || a.level <= lv ? '' : ' far'}"><img src="${ui.thumbs[id]}" alt=""><div class="what"><b>${a.name}</b><span>${a.about} Worth about ${coin}${fmt(a.worth)}.</span></div>
+        <div>${matChips(a.needs, (m, n) => `${Math.min(n, matCount(m))}/${n} ${matName(m, n)}`, (m, n) => matCount(m) >= n)}${btn('make', no ?? `Make it for ${coin}${a.fee}, ready in ${days(craftDays())}`, { arg: id, cls: no ? 'wide' : 'go wide', off: !!no })}</div></div>`;
+    }).join('')}<p class="note">Sell finished armor, show it off for charm, or give it to a hero for better odds.</p>`;
+}
+
+const PANELS = { forge: ['The forge', forgePanel],  heroes: ['Heroes', heroPanel],  brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
 
 export function render() {
   hud(ui.time ?? 0);
@@ -242,6 +272,9 @@ export function render() {
   const out = Object.keys(HEROES).filter((k) => heroOf(k).trip).length;
   $('heroes').hidden = level() < HEROES.K.level;
   $('heroes').textContent = out ? `Heroes, ${out} away` : 'Heroes';
+  $('forge').hidden = level() < FURNITURE.forge.level && !forgeOf();
+  $('forge').textContent = S.craft ? 'Forge, at work' : 'Forge';
+  $('forge').classList.toggle('ready', !!S.armory.length || Object.keys(ARMOR).some((id) => !whyNotMake(id)));
   $('speed').textContent = `${ui.speed}× speed`;
   const panel = $('panel'), key = document.activeElement?.dataset?.k, body = $('panelBody'), top = body.scrollTop;
   panel.hidden = !ui.tab;
@@ -261,10 +294,10 @@ export function actionBar(mode, rec, problem, paying) {
   el.hidden = !mode;
   if (!mode) return;
   const f = FURNITURE[rec.type];
-  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying === 'gift' ? 'A gift from your heroes' : paying ? `Costs ${f.cost} gold` : f.wall ? 'Slide it along a wall' : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
+  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying === 'gift' ? 'Yours to place' : paying ? `Costs ${f.cost} gold` : f.wall ? 'Slide it along a wall' : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : f.made && rec.sale ? `For sale at ${fmt(priceOfArmor(rec))} gold` : `${f.charm} charm`)}</span></div>`
     + (mode === 'hold'
       ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', f.wall ? 'Other wall' : 'Turn') + btn('cancel', 'Cancel')
-      : (f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', f.wall ? 'Other wall' : 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
+      : (f.made ? btn('suitrec', 'Choose', { arg: rec.id, cls: 'go' }) + btn('move', 'Move') : f.forge ? btn('tab', 'Forge', { arg: 'forge', cls: 'go' }) + btn('move', 'Move') : f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', f.wall ? 'Other wall' : 'Turn') + (f.fixed || f.made ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
 }
 
 export function toast(text) {
@@ -284,7 +317,7 @@ export function report(r, leveled) {
   const line = (l, v, c = '') => `<div class="${c}"><span>${l}</span><b>${v < 0 ? '−' : ''}${coin}${fmt(Math.abs(v))}</b></div>`;
   $('reportCard').innerHTML = `<h2>Day ${r.day} is done</h2>
     <p class="big ${r.profit < 0 ? 'bad' : ''}">${r.profit < 0 ? 'Lost' : 'Profit'} ${coin}${fmt(Math.abs(r.profit))}</p>
-    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}${r.pay ? line('Wages', -r.pay) : ''}${r.loot ? line('Hero treasure', r.loot) : ''}${r.gear ? line('Hero gear lost or used', -r.gear) : ''}</div>
+    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}${r.pay ? line('Wages', -r.pay) : ''}${r.armor ? line('Armor sold', r.armor) : ''}${r.loot ? line('Hero treasure', r.loot) : ''}${r.gear ? line('Hero gear lost or used', -r.gear) : ''}</div>
     <div class="chart" aria-label="Profit by day">${S.history.map((h) => `<div><em>${fmt(h.profit)}</em><i class="${h.profit < 0 ? 'bad' : ''}" style="height:${Math.max(3, (Math.abs(h.profit) / top) * 74)}px"></i><span>Day ${h.day}</span></div>`).join('')}</div></div>
     ${items.length ? `<div class="sold">${items.slice(0, 6).map(([id, c]) => `<figure><img src="${ui.thumbs[id]}" alt="${ITEMS[id].name}"><figcaption>${c}</figcaption></figure>`).join('')}</div>` : ''}
     <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}

@@ -4,6 +4,7 @@ import { FURNITURE } from './data.js';
 
 export const DOOR = { z: 4.5, half: 1.1, h: 3.2 };
 export const STREET_X = -12;
+export const SMITH = [0.85, -0.4]; // where the blacksmith stands in a forge
 const S = 0.5, PAD = 0.4;
 
 export function footprint(f) {
@@ -56,7 +57,7 @@ export class Nav {
       const two = [0.75, -0.75].map((x) => ({ ...toFloor(counter, x, FURNITURE.counter.d / 2 + 0.55), face: line[0].face }));
       if (two.every((p) => this.reachable(p.x, p.z))) this.serve = two;
     }
-    this.stands = new Map(furniture.filter((f) => FURNITURE[f.type].cat).map((f) => [f, this.standSpots(f)]));
+    this.stands = new Map(furniture.filter((f) => FURNITURE[f.type].cat || FURNITURE[f.type].made).map((f) => [f, this.standSpots(f)]));
   }
 
   index(x, z) { return Math.round(z / S) * this.nx + Math.round((x - STREET_X) / S); }

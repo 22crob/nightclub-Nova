@@ -4,10 +4,11 @@ import { makeChar, dress, clips } from './models.js';
 import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
 import { inCrate } from './stockroom.js';
-import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF, HEROES } from './data.js';
+import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF, HEROES, ARMOR, BUYER } from './data.js';
 import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, storeCount, costOfSold, noRoomFor } from './state.js';
+import { forgeOf, worthOf, priceOfArmor } from './forge.js';
 import { asking, dueBack, heroOf, heroPull } from './heroes.js';
-import { DOOR, STREET_X, toFloor } from './walk.js';
+import { DOOR, STREET_X, SMITH, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
 const KINDS = { K: 'Knight', B: 'Barbarian', M: 'Mage', R: 'Rogue', H: 'Rogue_Hooded' };
@@ -120,6 +121,17 @@ function makeStocker(scene) {
   return p;
 }
 
+function makeSmith(scene) {
+  const p = new Person(scene, 'Barbarian');
+  p.obj.getObjectByName('Barbarian_BearHat').visible = false;
+  dress(p.obj, 0.93, 1, 0.08);
+  const b = new Bucket(), h = new THREE.Group();
+  b.cyl(0.035, 0.035, 0.6, 0x8a5233, 0, 0.1, 0, 6);
+  b.box(0.2, 0.2, 0.42, 0x6a6f82, 0, 0.42, 0);
+  b.build(h);
+  p.obj.getObjectByName('handslotr').add(h);
+  return p;
+}
 // A hero stands out: their own colours and a ring of gold light at their feet.
 export function makeHero(scene, k) {
   const p = new Person(scene, KINDS[k]);
@@ -146,7 +158,7 @@ function giveChest(p) {
 }
 
 export class Shop {
-  // on: say, hush, pop, sale, stock, stuck, dayOver, heroAsks, heroHome, heroTale, heroGone
+  // on: say, hush, pop, sale, stock, stuck, dayOver, heroAsks, heroHome, heroTale, heroGone, armorSold, clang
   constructor(scene, on) {
     Object.assign(this, { scene, on, people: [], open: false, time: 0 });
     this.keeper = new Person(scene, 'Ranger');
@@ -155,7 +167,7 @@ export class Shop {
 
   // Bring the crew in the room in line with who is hired.
   crew() {
-    for (const [k, make] of [['cashier', makeCashier], ['stocker', makeStocker]]) {
+    for (const [k, make] of [['cashier', makeCashier], ['stocker', makeStocker], ['smith', makeSmith]]) {
       if (S.staff[k] && !this[k]) this[k] = make(this.scene);
       if (!S.staff[k] && this[k]) { this.scene.remove(this[k].obj); this[k] = null; }
     }
@@ -173,6 +185,11 @@ export class Shop {
     };
     at(this.keeper, this.cashier ? 0.75 : 0);
     if (this.cashier) at(this.cashier, -0.75);
+    if (this.smith) {
+      const f = forgeOf(), p = f && toFloor(f, ...SMITH);
+      this.smith.obj.visible = !!f;
+      if (f) { this.smith.pos.set(p.x, 0, p.z); this.smith.face = this.smith.obj.rotation.y = (f.rot * PI) / 2; }
+    }
     if (this.stocker) {
       const b = nav.backOk && nav.back, W = nav.room.w;
       this.home = b ? { x: W + b.w / 2 - 0.2, z: b.d / 2 + 0.4, face: -PI / 2 } : nav.quietSpot();
@@ -191,11 +208,13 @@ export class Shop {
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
-    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0 };
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0, armor: 0 };
     // heroes due home today, then maybe one who needs a backer
     const back = dueBack(), ask = asking();
     this.visits = back.map((k, i) => ({ k, role: heroOf(k).trip.end, at: 8 + i * 14 + Math.random() * 5 }));
     if (ask) this.visits.push({ k: ask, role: 'ask', at: back.length ? 14 + back.length * 14 : 10 + Math.random() * 12 });
+    for (const rec of S.furniture) if (rec.sale && Math.random() < BUYER) this.visits.push({ role: 'buyer', rec, at: 12 + Math.random() * 55 });
+    this.visits.sort((a, b) => a.at - b.at);
     this.asker = null;
     S.stats.opened++;
   }
@@ -203,6 +222,51 @@ export class Shop {
   arrivalGap() {
     const pull = (1 + 0.22 * (level() - 1)) * (1 + SIGN.more * S.sign) * (1 + Math.min(120, this.charm) / 160 + Math.max(0, this.charm - 120) / 450) * (1 + heroPull()); // past 120, charm pulls in fewer
     return Math.max(1.6, ARRIVAL / pull) * (0.6 + Math.random() * 0.8);
+  }
+
+  // Someone rich has heard about the armor you have for sale.
+  buyerVisit({ rec }) {
+    const spot = S.furniture.includes(rec) && this.nav.stands.get(rec)?.[0];
+    if (!spot) return;
+    const p = new Person(this.scene, KINDS[pick([...ARMOR[rec.type].fans])]);
+    Object.assign(p, { buyer: rec, bag: [], wait: 0, state: 'come' });
+    p.pos.set(STREET_X, 0, DOOR.z);
+    p.obj.rotation.y = p.face = PI / 2;
+    this.people.push(p);
+    p.go(this.nav, spot);
+  }
+
+  tickBuyer(p, there) {
+    const rec = p.buyer;
+    if (p.state === 'come' && there) {
+      p.state = 'gaze';
+      p.wait = 2.6;
+      p.play('Idle_B');
+      this.on.say(p, pick([`Is that… ${ARMOR[rec.type].name}?`, 'I rode two days to see this.', 'It is even better than they said.']), 2.6);
+    } else if (p.state === 'gaze' && p.wait <= 0) {
+      const price = priceOfArmor(rec), limit = worthOf(rec) * (0.85 + Math.random() * 0.5) * (1 + Math.min(0.25, this.charm / 500));
+      if (!rec.sale || !S.furniture.includes(rec)) { this.on.say(p, 'Gone already? What a pity.', 3); this.leave(p); return; }
+      if (price > limit) { this.on.say(p, `${price.toLocaleString('en-US')} gold? Beautiful, but no.`, 3.5); this.leave(p); return; }
+      this.nav.stands.delete(rec);
+      this.on.armorSold(p, rec, price);
+      p.play('Jump_Full_Short', { once: true });
+      p.state = 'joy';
+      p.wait = 1.8;
+    } else if (p.state === 'joy' && p.wait <= 0) this.leave(p);
+  }
+
+  // The blacksmith hammers away while there is something to make.
+  hammer(dt) {
+    const s = this.smith;
+    if (!s) return;
+    if (S.craft && forgeOf() && (s.beat = (s.beat ?? 1) - dt) <= 0) {
+      s.beat = 1.9;
+      s.hit = 0.5;
+      s.play('Interact', { once: true });
+    }
+    if (s.hit > 0 && (s.hit -= dt) <= 0) this.on.clang();
+    if (!S.craft) s.play('Idle_A');
+    s.mixer.update(dt);
   }
 
   heroVisit({ k, role }) {
@@ -383,7 +447,7 @@ export class Shop {
       this.time += dt;
       this.next -= dt;
       if (this.time >= DAY_LENGTH) this.closeDoors();
-      if (this.open && this.visits[0]?.at <= this.time) this.heroVisit(this.visits.shift());
+      if (this.open && this.visits[0]?.at <= this.time) { const v = this.visits.shift(); v.role === 'buyer' ? this.buyerVisit(v) : this.heroVisit(v); }
       if (this.open && this.next <= 0) {
         const r = room();
         if (this.people.filter((p) => p.state !== 'leave').length < (r.w * r.d) / 7) this.arrive();
@@ -397,6 +461,7 @@ export class Shop {
       c.mixer.update(dt);
     }
     this.stock(dt);
+    this.hammer(dt);
     if (this.log && !this.open && !this.people.some((p) => p.state !== 'leave' || p.pos.x > -1)) {
       const log = this.log;
       this.log = null;
@@ -409,6 +474,7 @@ export class Shop {
   tick(p, dt) {
     const there = p.move(dt, this.people, this.nav);
     p.wait -= dt;
+    if (p.buyer && p.state !== 'leave') { this.tickBuyer(p, there); p.mixer.update(dt); return; }
     if (p.hero && p.state !== 'leave') { this.tickHero(p, there); p.mixer.update(dt); return; }
     if (p.state === 'peek' && there) {
       this.on.say(p, p.line, 3);

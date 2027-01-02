@@ -10,9 +10,11 @@ import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
 import { Nav, whyNot, findDoor, hangSpot, footprint, toFloor } from './walk.js';
 import { Shop, makeHero } from './people.js';
+import { forgeOf, make, finish as finishArmor, wear, worthOf, armorName, priceOfArmor, whyNotMake } from './forge.js';
+import { makeMat } from './armor.js';
 import { heroOf, nameOf, fullName, sendOff, comeBack, gearFor, odds, help, atHome } from './heroes.js';
 import { makeHerb } from './herbs.js';
-import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO } from './data.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO, MATS, ARMOR } from './data.js';
 import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares } from './state.js';
 import { ui, render, hud, nearText, actionBar, toast, report, hideReport, heroCard, banner } from './ui.js';
 
@@ -198,16 +200,17 @@ function makeThumbs() {
     shot(id, g, new THREE.Vector3(id === 'book' ? 1 : 0.25, 0.25, 1));
   }
   for (const id of Object.keys(HERBS)) { const o = makeHerb(id); shot(id, o, new THREE.Vector3(0.25, 0.3, 1), 0.86); dispose(o); }
+  for (const id of Object.keys(MATS)) { const o = makeMat(id); shot(id, o, new THREE.Vector3(0.1, 0.1, 1), 0.86); dispose(o); }
   for (const type of Object.keys(FURNITURE)) {
     const g = buildPiece(type);
     shot(type, g, new THREE.Vector3(0.6, FURNITURE[type].flat ? 1.6 : 0.55, 1));
     dispose(g);
   }
   // the staff, looking at you
-  S.staff = { cashier: 1, stocker: 1 };
+  S.staff = { cashier: 1, stocker: 1, smith: 1 };
   const crew = new Shop(new THREE.Scene(), {});
   crew.crew();
-  for (const k of ['cashier', 'stocker']) {
+  for (const k of ['cashier', 'stocker', 'smith']) {
     const p = crew[k];
     const hidden = [];
     p.obj.traverse((o) => { if (!o.visible) hidden.push(o); });
@@ -254,6 +257,28 @@ const shop = new Shop(scene, {
     callButton();
   },
   heroGone() { callButton(); },
+  clang() {
+    const f = forgeOf();
+    if (!f) return;
+    pieces.get(f)?.userData.spark?.();
+    if (audio?.state === 'running' && ui.phase !== 'report') { note(1480, 1440, 0, 0.28, 0.022, 'triangle'); note(2210, 2180, 0, 0.16, 0.012, 'triangle'); }
+  },
+  armorSold(p, rec, price) {
+    S.furniture.splice(S.furniture.indexOf(rec), 1);
+    dispose(pieces.get(rec));
+    pieces.delete(rec);
+    S.gold += price;
+    shop.log.armor += price;
+    const fame = Math.round(worthOf(rec) / 40);
+    S.fame += fame;
+    shop.log.fame += fame;
+    banner(`${armorName(rec)} sold!`, `${price.toLocaleString('en-US')} gold`, 'win');
+    heroSound('win');
+    tag(p, 'coin', `+${price.toLocaleString('en-US')}`, 2.6);
+    placeLamps();
+    save();
+    render();
+  },
   heroHome(p) {
     const t = p.tale = comeBack(p.hero, shop.log);
     heroSound(t.end);
@@ -344,10 +369,12 @@ function updateHold() {
   showMark(hold.rec, hold.problem ? 0xff4a3c : 0x5dff7a);
   actionBar('hold', hold.rec, hold.problem, hold.gift ? 'gift' : !hold.from);
 }
+// gift: { list, i } for a piece you already own, waiting in S.gifts or S.armory
 function takeInHand(type, from, gift) {
   letGo();
   pick(null);
   const rec = from ? { ...from } : { type, x: room().w / 2, z: room().d / 2, rot: 0 };
+  if (gift?.list === 'armory') rec.fine = S.armory[gift.i].fine;
   if (FURNITURE[type].cat && !from) rec.items = Array(slotsOf(type)).fill(null);
   const group = from ? pieces.get(from) : buildPiece(type);
   if (!from) scene.add(group);
@@ -379,7 +406,7 @@ function putDown() {
   else {
     const cost = gift ? 0 : FURNITURE[rec.type].cost;
     if (S.gold < cost) return;
-    if (gift) S.gifts.splice(S.gifts.indexOf(rec.type), 1);
+    if (gift) S[gift.list].splice(gift.i, 1);
     S.gold -= cost;
     rec.id = S.nextId++;
     S.furniture.push(rec);
@@ -529,7 +556,36 @@ const act = {
     render();
   },
   place(type) { takeInHand(type); },
-  gift(type) { if (S.gifts.includes(type)) takeInHand(type, null, true); },
+  gift(type) { if (S.gifts.includes(type)) takeInHand(type, null, { list: 'gifts', i: S.gifts.indexOf(type) }); },
+  make(id) {
+    if (!make(id)) return;
+    toast(`Your blacksmith has started on ${ARMOR[id].name}`);
+    brewSound(true);
+    save();
+    render();
+  },
+  suit(i) { ui.card = { type: 'armor', i: +i }; heroCard(); },
+  suitrec(id) { const rec = S.furniture.find((f) => f.id === +id); pick(null); if (rec) { ui.card = { type: 'armor', rec }; heroCard(); } },
+  suitshow() { const { i } = ui.card; ui.card = null; heroCard(); takeInHand(S.armory[i].id, null, { list: 'armory', i }); },
+  suitsale() { const r = ui.card.rec; r.sale = !r.sale; save(); heroCard(); render(); },
+  suitprice(dir) { const r = ui.card.rec; r.price = Math.max(10, priceOfArmor(r) + Math.round(worthOf(r) * 0.05) * dir); save(); heroCard(); render(); },
+  suitwear(k) {
+    const { rec, i } = ui.card, a = rec ?? S.armory[i];
+    if (!wear(k, a)) return;
+    if (rec) S.furniture.splice(S.furniture.indexOf(rec), 1); else S.armory.splice(i, 1);
+    ui.card = null;
+    heroCard();
+    suitGone();
+    toast(`${nameOf(k)} now wears ${armorName(a)}`);
+  },
+  suitstore() {
+    const { rec } = ui.card;
+    S.furniture.splice(S.furniture.indexOf(rec), 1);
+    S.armory.push({ id: rec.type, fine: !!rec.fine });
+    ui.card = null;
+    heroCard();
+    suitGone();
+  },
   meet() {
     if (!shop.asker) return;
     const k = shop.asker.hero, open = Object.keys(PLACES).filter((q) => PLACES[q].level <= level());
@@ -582,7 +638,7 @@ const act = {
   turn,
   move() { const r = picked; takeInHand(r.type, r); },
   cancel() { letGo(); pick(null); render(); },
-  sell() { const r = picked; pick(null); sellFurniture(r); changed(); },
+  sell() { const r = picked; if (FURNITURE[r.type].forge && S.craft) { toast('Your blacksmith is still working here.'); return; } pick(null); sellFurniture(r); changed(); },
   wall: (k) => paint('wall', WALLS, k),
   floor: (k) => paint('floor', FLOORS, k),
   room() { if (ROOMS[S.room + 1] && pay(ROOMS[S.room + 1].cost)) { S.room++; const back = rehang(); rebuildRoom(); lookAtShop(); changed(); toast(back ? 'The shop is bigger! Something no longer fit on the walls, so you got its gold back.' : 'The walls are moved and the paint is dry. Enjoy the space!'); } },
@@ -612,6 +668,12 @@ const act = {
       syncAll();
       save();
     }
+    const a = finishArmor();
+    if (a) {
+      save();
+      if (S.auto) toast(`${armorName(a)} is finished! Find it on the Forge page.`);
+      else { ui.card = { type: 'armor', i: S.armory.length - 1, fresh: true }; heroCard(); heroSound('win'); }
+    }
     ui.tab = S.auto ? null : 'stock';
     autoIn = 3;
     render();
@@ -619,15 +681,16 @@ const act = {
   },
   hire(k) {
     const at = S.staff[k], d = STAFF[k];
-    if (at >= 3 || (!at && (level() < d.level || (k === 'stocker' && !S.stockroom))) || !pay(at ? d.train[at - 1] : d.hire)) return;
+    if (at >= 3 || (!at && (level() < d.level || (k === 'stocker' && !S.stockroom) || (k === 'smith' && !forgeOf()))) || !pay(at ? d.train[at - 1] : d.hire)) return;
     S.staff[k]++;
     if (!at) toast(`Your new ${d.name.toLowerCase()} has started work`);
     staffChanged();
   },
   fire(k, b, el) {
+    if (k === 'smith' && S.craft) { toast('Let them finish the armor first.'); return; }
     if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tap again to let them go'; return; }
     S.staff[k] = 0;
-    S.auto = false;
+    if (k !== 'smith') S.auto = false;
     staffChanged();
   },
   auto() { S.auto = !S.auto; autoIn = 3; save(); render(); },
@@ -655,6 +718,14 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (hold || picked) act.cancel(); else if (ui.tab) act.close(); }
 });
 
+// Armor left the floor. While open, the scene changes but the paths stay as they are.
+function suitGone() {
+  save();
+  if (ui.phase === 'prep') { refresh(); return; }
+  for (const [rec, g] of pieces) if (!S.furniture.includes(rec)) { dispose(g); pieces.delete(rec); shop.nav.stands.delete(rec); }
+  placeLamps();
+  render();
+}
 // Hiring during the day must not disturb customers who are already in line.
 function staffChanged() {
   save();
@@ -714,7 +785,7 @@ if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR }, forge: { whyNotMake, worthOf }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;

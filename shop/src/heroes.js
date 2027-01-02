@@ -1,5 +1,5 @@
 // Backing heroes: who is home, their odds, and what an adventure brings back. No drawing in here.
-import { HEROES, HERO, HERO_TITLES, PLACES, TALES, ITEMS, FURNITURE, HERBS } from './data.js';
+import { HEROES, HERO, HERO_TITLES, PLACES, TALES, ITEMS, ARMOR } from './data.js';
 import { S, level, unlocked, displays, stockOf, addStock, noRoomFor, costOfSold } from './state.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -27,7 +27,7 @@ export function help(id, k, place) {
   const it = ITEMS[id];
   return Math.round(5.5 * Math.log(it.base / 6) * (PLACES[place].likes.includes(id) ? 1.6 : 1) * (it.fans.includes(k) ? 1 : 0.5));
 }
-export const odds = (k, place, gear) => Math.max(3, Math.min(95, PLACES[place].base + Math.min(HERO.maxWin, heroOf(k).wins * HERO.perWin) + gear.reduce((n, id) => n + help(id, k, place), 0)));
+export const odds = (k, place, gear) => Math.max(3, Math.min(95, PLACES[place].base + Math.min(HERO.maxWin, heroOf(k).wins * HERO.perWin) + (ARMOR[heroOf(k).armor?.id]?.help ?? 0) + gear.reduce((n, id) => n + help(id, k, place), 0)));
 export const gearFor = (k, place) => Object.keys(ITEMS).filter(inHand).sort((a, b) => help(b, k, place) - help(a, k, place) || ITEMS[a].base - ITEMS[b].base);
 
 function takeOne(id) { // from the back first, so the shelves stay full
@@ -50,7 +50,7 @@ export function sendOff(k, place, gear) {
 // The day they're due: pay out, bring the gear home or write it off, and tell the tale.
 export function comeBack(k, log) {
   const h = heroOf(k), { place, end, gear, best } = h.trip, p = PLACES[place], who = nameOf(k);
-  const t = { k, who, name: fullName(k), place, end, day: S.day, gold: 0, herbs: null, find: null, kept: [], gone: [] };
+  const t = { k, who, name: fullName(k), place, end, day: S.day, gold: 0, mats: {}, find: null, kept: [], gone: [] };
   t.text = pick(TALES[place][end]).replaceAll('{g}', ITEMS[best].name.toLowerCase()).replaceAll('{n}', who);
   h.trip = null;
   for (const g of gear) {
@@ -67,21 +67,20 @@ export function comeBack(k, log) {
     const own = (f) => S.furniture.some((q) => q.type === f) || S.gifts.includes(f);
     const finds = p.finds.filter((f) => !own(f));
     if (finds.length && Math.random() < p.find) S.gifts.push(t.find = pick(finds));
-    else {
-      t.herbs = { id: pick(p.herbs), n: place === 'peak' ? 2 : 3 };
-      S.pouch[t.herbs.id] = (S.pouch[t.herbs.id] ?? 0) + t.herbs.n;
-    }
+    for (const [m, range] of Object.entries(p.mats)) t.mats[m] = between(range);
   } else if (end === 'hurt') {
     t.gold = Math.round(p.gold[0] * 0.2);
     h.rest = S.day + HERO.rest;
+    t.mats[Object.keys(p.mats)[0]] = 1;
   } else {
     S.fallen.push(t.name);
-    Object.assign(h, { n: h.n + 1, wins: 0, rest: S.day + HERO.replace });
+    if (h.armor) t.armor = h.armor.id;
+    Object.assign(h, { armor: null, n: h.n + 1, wins: 0, rest: S.day + HERO.replace });
   }
+  for (const [m, n] of Object.entries(t.mats)) S.mats[m] = (S.mats[m] ?? 0) + n;
   S.gold += t.gold;
   log.loot += t.gold;
   S.tales.unshift(t);
   S.tales.length = Math.min(S.tales.length, 6);
   return t;
 }
-export const findName = (t) => (t.find ? FURNITURE[t.find].name : t.herbs ? HERBS[t.herbs.id].name : '');

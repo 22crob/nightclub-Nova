@@ -1,6 +1,7 @@
-// Three proposed armor sets on their stands. Front faces +z, about 3 units tall.
+// The armor sets on their stands, and the materials they are made of. Front faces +z, about 3 units tall.
 import * as THREE from 'three';
-import { Bucket, rnd, reseed } from '../src/build.js';
+import { Bucket, rnd } from './build.js';
+import { moving } from './motion.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0);
 const DARK = 0x4a2e20, WOOD = 0x8a5233, IRON = 0x3d3f4c, BONE = 0xe6d9ba, GOLD = 0xe0a040;
@@ -87,6 +88,10 @@ function eye(g, x, y, z, r, turn = 0, tilt = 0, lid = 0x3c1c5c) {
   }
   o.position.set(x, y, z); o.rotation.set(tilt, turn, 0);
   g.add(o);
+  // it looks about, each in its own time
+  const p = x * 5 + y * 3;
+  o.userData.tick = (t) => { o.rotation.y = turn + Math.max(-1, Math.min(1, Math.sin(t * 0.6 + p) * 2.5)) * 0.32; if (r > 0.18) o.position.y = y + Math.sin(t * 1.4) * 0.05; };
+  moving.add(o);
   return o;
 }
 // A strip of ghost silk along a path, `wide` across.
@@ -104,9 +109,9 @@ function ribbon(g, pts, wide, across) {
   g.add(new THREE.Mesh(geo, SILK));
 }
 
-export const ARMOR = {
+export const SUITS = {
   // ---- Red Dragonscale: scales, a horned dragon helm, folded wings, straps of heartroot ----
-  dragon(g) {
+  dragonscale(g) {
     const b = new Bucket(), s = new Bucket(mat({ vertexColors: true, roughness: 0.34 })), hot = new Bucket(glow(3, 0.85, 0.15));
     const red = mixer(0x560a16, 0x9a1420, 0xc92a22), UNDER = 0x3a0d14;
     stand(b, 0x2c2024, IRON);
@@ -176,7 +181,7 @@ export const ARMOR = {
   },
 
   // ---- Rootbound: bark plates and living heartroot over moss cloth, antlers and leaves ----
-  root(g) {
+  rootbound(g) {
     const b = new Bucket(), gl = new Bucket(glow(1.7, 2.3, 0.5)), heart = new Bucket(glow(2.9, 1.25, 0.25));
     const leaf = mixer(0x2f5a2a, 0x4f8a35, 0x86b548), bark = [0x6b4a33, 0x7d583c, 0x5a3c2a], MOSS = 0x56762f, CLOTH = 0x3b5230, ROOT = 0xa4673b;
     b.cyl(0.7, 0.78, 0.18, 0x5a3c2a, 0, 0.09, 0, 9); b.cyl(0.64, 0.64, 0.06, 0xb98a5a, 0, 0.19, 0, 9);
@@ -245,7 +250,7 @@ export const ARMOR = {
   },
 
   // ---- Watcher's Robe: six living eyes in violet cloth, hung with ghost silk ----
-  eye(g) {
+  watchrobe(g) {
     const b = new Bucket(mat({ vertexColors: true, roughness: 0.7 })), n = new Bucket(glow(0.75, 0.16, 2));
     const DEEP = 0x351753, MID = 0x56278a, LITE = 0x7a42b5, TRIM = 0xc9a24e;
     b.cyl(0.68, 0.76, 0.16, 0x2a2035, 0, 0.08, 0, 10); b.cyl(0.6, 0.62, 0.07, 0x4a3a5e, 0, 0.19, 0, 10);
@@ -298,14 +303,16 @@ export const ARMOR = {
 
 // The materials, big enough to see.
 export const PARTS = {
-  scale(g) { const s = new Bucket(mat({ vertexColors: true, roughness: 0.34 })); s.add(SCALE, 0xcf2f2a, 0, 0, 0, 0, 0, 0.25); s.add(SCALE.clone().scale(0.6, 0.6, 0.6), 0xe4573a, 0, 0.06, 0.13, 0, 0, 0.25); s.build(g); },
+  dscale(g) { const s = new Bucket(mat({ vertexColors: true, roughness: 0.34 })); s.add(SCALE, 0xcf2f2a, 0, 0, 0, 0, 0, 0.25); s.add(SCALE.clone().scale(0.6, 0.6, 0.6), 0xe4573a, 0, 0.06, 0.13, 0, 0, 0.25); s.build(g); },
   heartroot(g) {
     const b = new Bucket(), h = new Bucket(glow(2.9, 1.25, 0.25));
     for (const o of [0, 2.1, 4.2]) { const q = []; for (let i = 0; i <= 16; i++) { const t = i / 16; q.push([Math.cos(o + t * 7) * (0.1 + Math.sin(t * PI) * 0.26), 0.9 - t * 1.8, Math.sin(o + t * 7) * (0.1 + Math.sin(t * PI) * 0.26)]); } horn(b, q, 0.11, [0xa4673b, 0x8a5230, 0xc98a4e][Math.round(o / 2.1)], 0.02, 6); }
     h.add(new THREE.IcosahedronGeometry(0.2, 0).scale(0.9, 1.3, 0.9), 0xffffff, 0, 0, 0); b.build(g); h.build(g);
   },
   bark(g) { const b = new Bucket(); for (let i = 0; i < 4; i++) b.box(0.36, 1.5 - (i % 2) * 0.35, 0.2, [0x6b4a33, 0x7d583c, 0x5a3c2a, 0x74503a][i], (i - 1.5) * 0.31, (i % 3) * 0.1, -Math.abs(i - 1.5) * 0.09, 0, (i - 1.5) * 0.2, 0.04 * i); for (const [x, y] of [[-0.3, 0.3], [-0.1, 0.45], [0.35, -0.3], [0.45, -0.1]]) ball(b, 0.17, 0.11, 0.1, 0x6f9440, x, y, 0.12); b.build(g); },
-  watcher(g) { eye(g, 0, 0, 0, 0.8, 0.35, -0.1); },
+  eyeball(g) { eye(g, 0, 0, 0, 0.8, 0.35, -0.1); },
   silk(g) { for (const [x, w] of [[-0.4, 0.55], [0.05, 0.75], [0.45, 0.5]]) ribbon(g, [[x, 0.95, 0], [x + 0.2, 0.4, 0.25], [x - 0.15, -0.2, -0.1], [x + 0.15, -0.95, 0.2]], w, [1, 0, 0.3]); },
 };
-export function build(list, k) { const g = new THREE.Group(); reseed(11); list[k](g); return g; }
+// Mark what a build made, so it is freed again with its group.
+export function suit(id, g) { SUITS[id](g); g.traverse((o) => { if (o.isMesh) o.userData.own = true; }); }
+export function makeMat(id) { const g = new THREE.Group(); PARTS[id](g); g.traverse((o) => { if (o.isMesh) o.userData.own = true; }); return g; }

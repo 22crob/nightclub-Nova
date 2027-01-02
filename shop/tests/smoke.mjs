@@ -359,9 +359,9 @@ async function robot() {
   for (let n = 0; n < days; n++) {
     book.push(await page.evaluate(() => {
       const { S, act, step, ui, whyNot, room, level, data, shop } = __shop;
-      const put = (type) => {
+      const put = (type, i) => {
         const { w, d } = room();
-        act.place(type);
+        if (i === undefined) act.place(type); else { act.suit(i); act.suitshow(); }
         const h = __shop.hold;
         if (data.FURNITURE[type].wall) { if (!h.problem) { act.drop(); return true; } act.cancel(); return false; }
         const ok = (x, z, rot) => !whyNot(room(), S.furniture, { ...h.rec, x, z, rot });
@@ -382,6 +382,7 @@ async function robot() {
       };
       // brew the best sellers it has herbs for, as a player who solved the clues would
       if (level() >= 2 && S.gold > 240 && !S.furniture.some((f) => f.type === 'cauldron')) put('cauldron');
+      if (level() >= 3 && S.gold > 500 && !S.furniture.some((f) => f.type === 'forge')) put('forge');
       const best = Object.entries(data.RECIPES).filter(([, r]) => r.level <= level()).sort(([a, p], [b, q]) => data.ITEMS[b].base * 3 - q.cost - (data.ITEMS[a].base * 3 - p.cost));
       for (let i = 0; i < 2 && best.length; i++) { const r = best[i % best.length][1]; if (S.gold > r.cost * 2) { ui.pot = [...r.herbs]; act.brew(); } }
       const home = S.brews;
@@ -393,6 +394,17 @@ async function robot() {
       const sr = data.STOCKROOM[S.stockroom];
       if (sr && S.gold > sr.cost * 1.8) { act.backroom(); fill(); }
       for (const k of ['stocker', 'cashier']) { const at = S.staff[k], c = at ? data.STAFF[k].train[at - 1] : data.STAFF[k].hire; if (at < 3 && S.gold > c * 2) act.hire(k); }
+      if (S.furniture.some((f) => f.type === 'forge') && !S.staff.smith && S.gold > 360) act.hire('smith');
+      for (const id of Object.keys(data.ARMOR).reverse()) act.make(id);
+      for (let i = S.armory.length - 1; i >= 0; i--) {
+        const t = S.armory[i].id; let done = put(t, i);
+        while (!done) { // a full shop makes room by selling a decoration
+          const r = S.furniture.find((f) => data.FURNITURE[f.type].charm && data.FURNITURE[f.type].cost && !data.FURNITURE[f.type].fixed && !data.FURNITURE[f.type].brews && !data.FURNITURE[f.type].forge && !data.FURNITURE[f.type].wall && !data.FURNITURE[f.type].flat);
+          if (!r) break;
+          S.furniture.splice(S.furniture.indexOf(r), 1); __shop.changed(); done = put(t, i);
+        }
+        if (done) S.furniture.at(-1).sale = true;
+      }
       if (data.ROOMS[S.room + 1] && S.gold > data.ROOMS[S.room + 1].cost * 1.3) act.room();
       if (S.till < 3 && S.gold > data.TILL.costs[S.till] * 1.5) act.till();
       if (S.sign < 3 && S.gold > data.SIGN.costs[S.sign] * 1.5) act.sign();
@@ -410,8 +422,9 @@ async function robot() {
           if (go) { act.meet(); act.where(go[0]); go[1].forEach(act.pack); act.sendhero(); } else act.nothero();
         }
  if (ui.phase === 'closing') late += 0.08; }
-      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late), hero: `${log.loot}/-${log.gear}` };
+      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late), hero: `${log.loot}/-${log.gear}`, armor: `${log.armor}+${S.armory.length}`, mats: Object.values(S.mats).join(',') };
       act.nextDay();
+      if (ui.card) act.closetale();
       return out;
     }));
     assert.equal(book.at(-1).phase, 'report', 'every day should finish: ' + JSON.stringify(book.at(-1)));
@@ -561,10 +574,10 @@ async function heroes() {
       h.rest = 0;
       if (!h.trip) { S.store = { heal: 2, greataxe: 1, sword: 1 }; if (!heroes.sendOff(k, 'woods', ['heal', 'sword'])) throw new Error('not sent'); }
       h.trip.end = end; h.trip.back = S.day;
-      const was = { wins: h.wins, n: h.n, gold: S.gold, gifts: S.gifts.length, pouch: Object.keys(S.pouch).length };
+      const was = { wins: h.wins, n: h.n, gold: S.gold, gifts: S.gifts.length, mats: Object.values(S.mats).reduce((a, b) => a + b, 0) };
       act.buy('heal', 3); act.close(); act.open();
       for (let i = 0; i < 1800 && S.tales[0]?.day !== S.day; i++) step(0.05);
-      return { was, now: { wins: h.wins, n: h.n, gifts: S.gifts.length, pouch: Object.keys(S.pouch).length, rest: h.rest - S.day, trip: h.trip }, loot: shop.log.loot, gear: shop.log.gear, tale: S.tales[0], fallen: S.fallen.length };
+      return { was, now: { wins: h.wins, n: h.n, gifts: S.gifts.length, mats: Object.values(S.mats).reduce((a, b) => a + b, 0), rest: h.rest - S.day, trip: h.trip }, loot: shop.log.loot, gear: shop.log.gear, tale: S.tales[0], fallen: S.fallen.length };
     }, [end, sent.k]);
     assert(out.tale?.end === end && !out.now.trip, `${end}: the tale is told: ` + JSON.stringify(out));
     await page.waitForTimeout(700); // the big title fades in
@@ -574,8 +587,8 @@ async function heroes() {
     await get(() => { document.querySelector('#banner').style.cssText = ''; });
     await get(() => { for (let i = 0; i < 80 && !__shop.ui.card; i++) __shop.step(0.05); });
     await snap(`hero_${end}_tale`);
-    if (end === 'win') assert(out.loot >= 60 && out.now.wins === out.was.wins + 1 && out.now.gifts + out.now.pouch > out.was.gifts + out.was.pouch, 'a win pays: ' + JSON.stringify(out));
-    if (end === 'hurt') assert(out.gear > 0 && out.now.rest === 2, 'hurt: ' + JSON.stringify(out));
+    if (end === 'win') assert(out.loot >= 60 && out.now.wins === out.was.wins + 1 && out.now.mats >= out.was.mats + 5, 'a win pays: ' + JSON.stringify(out));
+    if (end === 'hurt') assert(out.gear > 0 && out.now.rest === 2 && out.now.mats === out.was.mats + 1, 'hurt: ' + JSON.stringify(out));
     if (end === 'lost') assert(out.now.n === out.was.n + 1 && out.now.wins === 0 && out.fallen === 1 && !out.loot, 'lost: ' + JSON.stringify(out));
     await page.click('[data-k=closetale]');
   }
@@ -607,7 +620,94 @@ async function heroes() {
   await browser.close();
 }
 
-const all = { heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
+// Gather, make, show, sell and give away armor.
+async function forge() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  // a save from before the forge still loads
+  await get(() => { __shop.act.buy('heal', 2); const k = 'magicShopSave_v1', o = JSON.parse(localStorage[k]); delete o.mats; delete o.craft; delete o.armory; delete o.staff.smith; localStorage[k] = JSON.stringify(o); });
+  await page.reload(); await page.waitForFunction(() => window.__shop);
+  assert.deepEqual(await get(() => { __shop.paused = true; const { S } = __shop; return [S.mats, S.craft, S.armory, S.staff.smith, document.querySelector('#loading') === null]; }), [{}, null, [], 0, true]);
+  const ready = await get(() => {
+    const { S, act, forge } = __shop, why = [];
+    Object.assign(S, { fame: 950, gold: 9000, room: 1, music: false, floor: 'slate', wall: 'sea' });
+    act.room();
+    why.push(forge.whyNotMake('rootbound'));
+    act.place('forge'); Object.assign(__shop.hold.rec, { x: 9.5, z: 1 }); __shop.hold.problem = __shop.whyNot(__shop.room(), S.furniture, __shop.hold.rec);
+    why.push(__shop.hold.problem); act.drop();
+    S.mats = { heartroot: 13, bark: 4, silk: 6, eyeball: 6, dscale: 10 };
+    why.push(forge.whyNotMake('rootbound'));
+    act.hire('smith');
+    why.push(forge.whyNotMake('dragonscale'));
+    act.buy('heal', 8); act.close(); document.querySelector('#forge').click();
+    return why;
+  });
+  assert.deepEqual(ready, ['Needs more materials', null, 'Needs a blacksmith', null]);
+  await snap('forge_panel', 0);
+  await page.click('[data-k=makedragonscale]');
+  const made = await get(() => {
+    const { S, act, step, ui, shop } = __shop, out = { mats: { ...S.mats }, days: S.craft.done - S.day, busy: __shop.forge.whyNotMake('rootbound') };
+    let clangs = 0; const old = shop.on.clang; shop.on.clang = () => { clangs++; old(); };
+    for (let d = 0; d < 2; d++) { act.buy('heal', 5); act.close(); act.open(); for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) { step(0.05); if (shop.asker) act.nothero(); } act.nextDay(); if (!d) out.early = !!ui.card; }
+    shop.on.clang = old;
+    return { ...out, clangs: clangs > 20, card: ui.card?.type, armory: S.armory };
+  });
+  assert.deepEqual(made, { mats: { heartroot: 9, bark: 4, silk: 6, eyeball: 6, dscale: 0 }, days: 2, busy: 'The blacksmith is busy', early: false, clangs: true, card: 'armor', armory: [{ id: 'dragonscale', fine: false }] });
+  await snap('forge_done');
+  await page.click('[data-k=suitshow]');
+  const shown = await get(() => {
+    const { S, act, charm, whyNot, room } = __shop, before = charm(), gold = S.gold, put = (x, z) => { const h = __shop.hold; Object.assign(h.rec, { x, z }); h.problem = whyNot(room(), S.furniture, h.rec); act.drop(); return h.problem; };
+    const a = put(4, 4);
+    S.armory.push({ id: 'rootbound', fine: true }, { id: 'watchrobe', fine: false });
+    act.suit(0); act.suitshow(); const b = put(7, 4);
+    act.suit(0); act.suitshow(); const c = put(10, 4.5);
+    return { problems: [a, b, c], charm: charm() - before, paid: gold - S.gold, left: S.armory.length };
+  });
+  assert.deepEqual(shown, { problems: [null, null, null], charm: 145, paid: 0, left: 0 });
+  await get(() => __shop.act.close());
+  await snap('forge_shop', 0.55);
+  // put the dragon set up for sale; the right price finds a buyer
+  await get(() => { const { S, act } = __shop; act.suitrec(S.furniture.find((f) => f.type === 'dragonscale').id); });
+  await page.click('[data-k=suitsale]');
+  await snap('forge_sale');
+  await page.click('[data-k=suitprice1]');
+  await page.click('[data-k=closetale]');
+  const sold = await get(() => {
+    const { S, act, step, ui, shop } = __shop, rec = S.furniture.find((f) => f.type === 'dragonscale'), out = { price: rec.price };
+    const day = (price) => {
+      rec.price = price; act.buy('heal', 5); act.close(); act.open();
+      shop.visits = [{ role: 'buyer', rec, at: 2 }];
+      const gold = S.gold; let armor = 0;
+      for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) { if (shop.log) armor = shop.log.armor; step(0.05); }
+      const line = document.querySelector('.sums').textContent.includes('Armor sold');
+      act.nextDay(); return [armor, S.furniture.includes(rec), line];
+    };
+    out.dear = day(20000); out.fair = day(4000);
+    return out;
+  });
+  assert.deepEqual(sold, { price: 5460, dear: [0, true, false], fair: [4000, false, true] });
+  // a hero in armor does better, and it survives a reload
+  const worn = await get(() => {
+    const { S, act, heroes } = __shop, was = heroes.odds('K', 'peak', ['heal']);
+    for (const k of 'KBM') heroes.heroOf(k).trip = null;
+    act.suitrec(S.furniture.find((f) => f.type === 'watchrobe').id); act.suitwear('K');
+    const now = heroes.odds('K', 'woods', []) - 38;
+    act.suitrec(S.furniture.find((f) => f.type === 'rootbound').id); act.suitwear('K');
+    return { now, then: heroes.odds('K', 'woods', []) - 38, back: S.armory.map((a) => a.id), fine: heroes.heroOf('K').armor.fine, left: S.furniture.filter((f) => ['watchrobe', 'rootbound'].includes(f.type)).length };
+  });
+  assert.deepEqual(worn, { now: 18, then: 12, back: ['watchrobe'], fine: true, left: 0 });
+  await page.reload();
+  await page.waitForFunction(() => window.__shop); await get(() => { __shop.paused = true; });
+  assert(await get(() => __shop.S.heroes.K.armor.id === 'rootbound' && __shop.S.armory.length === 1 && __shop.S.staff.smith === 1), 'saved');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await get(() => { __shop.act.close(); document.querySelector('#forge').click(); });
+  assert(await get(() => [...document.querySelectorAll('#side button')].every((b) => b.getBoundingClientRect().right <= innerWidth) && document.querySelector('#panelBody').scrollWidth <= document.querySelector('#panelBody').clientWidth), 'fits a phone');
+  await snap('forge_phone', 0);
+  assert(await get(() => document.querySelector('#side').getBoundingClientRect().top >= document.querySelector('#till').getBoundingClientRect().bottom), 'buttons sit under the gold box');
+  await browser.close();
+}
+
+const all = { forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));

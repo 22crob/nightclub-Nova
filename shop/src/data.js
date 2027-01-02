@@ -43,7 +43,7 @@ export const HERBS = {
   mush: { name: 'Moonshroom', level: 3, cost: 8 },
   root: { name: 'Mandrake root', level: 3, cost: 10 },
   dust: { name: 'Stardust', level: 4, cost: 40 },
-  scale: { name: 'Dragon scale', level: 6, cost: 150 },
+  scale: { name: 'Scale dust', level: 6, cost: 150 },
 };
 export const BATCH = 3, BREWS = 2;
 // Recipes start as a clue in the recipe book, except the first.
@@ -86,6 +86,7 @@ export const FURNITURE = {
   bigrug: { name: 'Purple rug', w: 3, d: 3, charm: 9, level: 3, cost: 110, flat: true },
   orb: { name: 'Crystal ball', w: 1, d: 1, charm: 11, level: 3, cost: 140 },
   cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 2, cost: 150, brews: true },
+  forge: { name: 'Forge', w: 3, d: 2, charm: 12, level: 3, cost: 260, tall: 3.2, forge: true },
   hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380, tall: 3 },
   statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600, tall: 3 },
 
@@ -159,6 +160,9 @@ export const STAFF = {
   stocker: { name: 'Stocker', level: 2, hire: 140, train: [400, 1200], wage: [10, 24, 50], carry: [3, 6, 12],
     about: 'Carries goods from your stockroom to the shelves, all day and overnight.',
     skill: ['Carries 3 goods a trip.', 'Carries 6 goods a trip.', 'Carries 12 goods a trip.'] },
+  smith: { name: 'Blacksmith', level: 3, hire: 180, train: [500, 1500], wage: [12, 26, 55], days: [2, 1, 1],
+    about: 'Makes armor at your forge from what the heroes bring home.',
+    skill: ['Needs two days for an armor.', 'Needs one day for an armor.', 'Makes masterwork armor in one day, worth 25% more.'] },
 };
 export const SPARES = 5; // how many of each thing one tap keeps in the back
 export const AUTO_WAIT = 10; // seconds the report stays up when the shop runs itself
@@ -196,15 +200,16 @@ export const HEROES = {
   M: { class: 'Mage', level: 4, names: ['Mira', 'Fenwick', 'Isolde', 'Quill', 'Zephan'], dye: [0.45, 0.85, 0.5] },
 };
 export const HERO_TITLES = [[0, 'the Hopeful'], [1, 'the Brave'], [3, 'the Renowned'], [6, 'the Legendary']]; // by wins
-export const HERO = { slots: 3, perWin: 4, maxWin: 20, rest: 2, replace: 3, pull: 0.03, maxPull: 0.3, epic: 0.15, often: 0.6 };
+export const HERO = { slots: 3, perWin: 4, maxWin: 20, rest: 2, replace: 3, pull: 0.03, maxPull: 0.3, epic: 0.15, often: 0.75 };
+// mats: what a winner brings home (a limp home still brings one).
 // base: chance to win with no help (percent). gold: your half. grim: how often a failure is for good.
 export const PLACES = {
   woods: { name: 'Whispering Woods', level: 2, days: 1, base: 38, gold: [60, 110], fame: 6, grim: 0.12, likes: ['bow', 'cure', 'dagger', 'axe', 'feather', 'xbow'],
-    herbs: ['moss', 'mush', 'root'], finds: ['bear', 'shrooms', 'raven'], find: 0.3, about: 'Wolves, bandits and very rude mushrooms.' },
+    mats: { heartroot: [3, 5], bark: [2, 3] }, finds: ['bear', 'shrooms', 'raven'], find: 0.3, about: 'Wolves, bandits and very rude mushrooms.' },
   crypt: { name: 'The Old Crypt', level: 3, days: 2, base: 18, gold: [180, 320], fame: 18, grim: 0.3, likes: ['ghost', 'heal', 'round', 'sword', 'book', 'crest', 'wand'],
-    herbs: ['mush', 'dust'], finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
+    mats: { silk: [3, 5], eyeball: [2, 3] }, finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
   peak: { name: 'Dragon’s Peak', level: 5, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might'],
-    herbs: ['scale'], finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
+    mats: { dscale: [3, 5] }, finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
 };
 // {g} is the gear that mattered most, {n} the hero.
 export const TALES = {
@@ -224,3 +229,14 @@ export const TALES = {
     lost: ['“The whole peak was on fire last night. {n} was up there.”', '“I found one boot on the mountain, still smoking. It was {n}’s.”'],
   },
 };
+
+// Materials only heroes can find, and the armor a blacksmith makes from them.
+// worth: a fair price. help: points of chance for the hero who wears it. fans: who comes to buy.
+export const MATS = { heartroot: 'Heartroot', bark: 'Ironbark', silk: 'Ghost silk', eyeball: 'Watcher eye', dscale: 'Dragon scale' };
+export const ARMOR = {
+  rootbound: { name: 'Rootbound', level: 3, needs: { heartroot: 8, bark: 4 }, fee: 60, worth: 900, charm: 30, help: 12, fans: 'RH', about: 'Druid armor, grown around a living heart.' },
+  watchrobe: { name: 'Watcher’s Robe', level: 4, needs: { eyeball: 6, silk: 6 }, fee: 180, worth: 2200, charm: 45, help: 18, fans: 'M', about: 'A mage’s robe with six eyes. They never blink at once.' },
+  dragonscale: { name: 'Red Dragonscale', level: 5, needs: { dscale: 10, heartroot: 4 }, fee: 450, worth: 5200, charm: 70, help: 26, fans: 'KB', about: 'A knight’s armor of overlapping scales, wings and all.' },
+};
+export const MASTER = 1.25, BUYER = 0.6; // what masterwork adds to the worth, and a buyer's chance a day
+for (const [id, a] of Object.entries(ARMOR)) FURNITURE[id] = { name: a.name, made: id, w: 2, d: 1, charm: a.charm, cost: 0, tall: 3.1, scale: 0.85 };
