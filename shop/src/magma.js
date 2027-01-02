@@ -126,3 +126,5 @@ Object.assign(PARTS, {
     const ico = new THREE.IcosahedronGeometry(0.66, 1).getAttribute('position'); for (let i = 0; i < ico.count; i += 3) { const d = V(0, 0, 0); for (let j = 0; j < 3; j++) d.add(V(ico.getX(i + j), ico.getY(i + j), ico.getZ(i + j))); d.normalize(); if (d.dot(V(0.2, 0.15, 0.95)) > 0.8) continue; lay(b, FIVE, 0.17, COAL[(i / 3) % 4], d.clone().multiplyScalar(0.58), d, 0); }
     b.build(g); w.build(g); l.build(g); },
 });
+
+export { crust, tongue, coal, own, HEX, FIVE };
