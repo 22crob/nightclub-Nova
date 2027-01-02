@@ -10,6 +10,7 @@ import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
 import { Nav, whyNot, findDoor, hangSpot, footprint, toFloor } from './walk.js';
 import { Shop, makeHero } from './people.js';
+import { undress } from './worn.js';
 import { forgeOf, make, finish as finishArmor, wear, worthOf, armorName, priceOfArmor, whyNotMake } from './forge.js';
 import { makeMat } from './armor.js';
 import { heroOf, nameOf, fullName, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek } from './heroes.js';
@@ -111,7 +112,7 @@ function tag(p, cls, text, life) {
 const v = new THREE.Vector3();
 function moveTags() {
   for (const x of tags) {
-    v.copy(x.p.pos).setY(x.cls === 'coin' ? 3 + x.age * 0.7 : 2.9).project(camera);
+    v.copy(x.p.pos).setY((x.cls === 'coin' ? 3 + x.age * 0.7 : 2.9) + (x.p.tall ?? 0)).project(camera);
     x.el.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;
     if (x.cls === 'coin') x.el.style.opacity = Math.min(1, (x.life - x.age) * 2);
   }
@@ -173,14 +174,14 @@ document.addEventListener('visibilitychange', () => { if (audio) document.hidden
 await loadModels();
 
 // Small pictures of every item and piece, drawn once with the real models.
-function makeThumbs() {
+function studio(px, work) {
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 60), box = new THREE.Box3(), size = new THREE.Vector3(), mid = new THREE.Vector3();
   const key = new THREE.DirectionalLight(0xfff0d8, 3);
   key.position.set(3, 5, 6);
   s.add(key, new THREE.HemisphereLight(0xffffff, 0xb08a68, 2));
-  const old = renderer.getClearAlpha();
+  const old = renderer.getClearAlpha(), ratio = renderer.getPixelRatio(), full = renderer.getSize(new THREE.Vector2());
   renderer.setPixelRatio(1);
-  renderer.setSize(168, 168);
+  renderer.setSize(px, px, false);
   renderer.setClearColor(0, 0);
   const shot = (id, o, dir, near = 0.92) => {
     s.add(o);
@@ -192,6 +193,12 @@ function makeThumbs() {
     ui.thumbs[id] = renderer.domElement.toDataURL();
     o.removeFromParent();
   };
+  work(shot);
+  renderer.setClearColor(0, old);
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(full.x, full.y, false);
+}
+const makeThumbs = () => studio(168, (shot) => {
   for (const id of Object.keys(ITEMS)) {
     const o = modelOf(id), g = new THREE.Group();
     if (ITEMS[id].cat === 'weapon' || ITEMS[id].cat === 'long' || id === 'wand') o.rotation.z = -0.7;
@@ -219,14 +226,21 @@ function makeThumbs() {
     p.obj.updateMatrixWorld(true);
     shot(k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.84);
   }
-  for (const k of Object.keys(HEROES)) {
+});
+// The heroes in what they wear now, drawn again when that changes.
+const looks = {};
+function heroPics(reveal) {
+  const due = Object.keys(HEROES).filter((k) => looks[k] !== (heroOf(k).armor?.id ?? ''));
+  const draw = (k, id, shot) => {
     const p = makeHero(new THREE.Scene(), k);
     p.obj.getObjectByName('ring').removeFromParent();
     p.mixer.update(0.3);
     p.obj.updateMatrixWorld(true);
-    shot('hero' + k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.84);
-  }
-  renderer.setClearColor(0, old);
+    shot(id, p.obj, new THREE.Vector3(0.35, 0.2, 1), heroOf(k).armor ? 0.74 : 0.84);
+    undress(p.obj);
+  };
+  if (due.length) studio(168, (shot) => { for (const k of due) { draw(k, 'hero' + k, shot); looks[k] = heroOf(k).armor?.id ?? ''; } });
+  if (reveal) studio(560, (shot) => draw(reveal, 'worn', shot));
 }
 const hired = S.staff;
 makeThumbs();
@@ -234,6 +248,7 @@ S.staff = hired;
 
 // ---- the shop in the scene ----
 load();
+heroPics();
 const gotRoom = S.newRoom; // a stockroom given to a shop from before there were any
 delete S.newRoom;
 if (gotRoom) S.storeDoor = findDoor({ ...room(), back: null }, S.furniture) ?? 3;
@@ -281,6 +296,7 @@ const shop = new Shop(scene, {
   },
   heroHome(p) {
     const t = p.tale = comeBack(p.hero, shop.log);
+    heroPics();
     heroSound(t.end);
     banner(...{ win: [`${t.name} returns!`, t.plan ? `With the blueprint for the ${ITEMS[t.plan].name}` : `Victory at ${PLACES[t.place].name}`], hurt: [`${t.name} limps home`, `Beaten at ${PLACES[t.place].name}`], lost: ['Grim news', `A stranger has word from ${PLACES[t.place].name}`] }[t.end], t.end);
     if (t.gold) tag(p, 'coin', `+${t.gold}`, 2.4);
@@ -573,10 +589,12 @@ const act = {
     const { rec, i } = ui.card, a = rec ?? S.armory[i];
     if (!wear(k, a)) return;
     if (rec) S.furniture.splice(S.furniture.indexOf(rec), 1); else S.armory.splice(i, 1);
-    ui.card = null;
+    shop.suitUp(k);
+    heroPics(k);
+    ui.card = { type: 'worn', k };
     heroCard();
     suitGone();
-    toast(`${nameOf(k)} now wears ${armorName(a)}`);
+    heroSound('win');
   },
   suitstore() {
     const { rec } = ui.card;
@@ -703,6 +721,7 @@ const act = {
     if (ui.phase !== 'prep') return toast('Finish the day first.');
     if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'This erases your shop. Tap again to start over.'; return; }
     reset();
+    heroPics();
     ui.pot = [];
     rebuildRoom();
     lookAtShop();
@@ -787,7 +806,7 @@ if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, stock: stockOf, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR, PLANS }, forge: { whyNotMake, worthOf }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { makeHero, undress, moving, scene, Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, stock: stockOf, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR, PLANS }, forge: { whyNotMake, worthOf }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;

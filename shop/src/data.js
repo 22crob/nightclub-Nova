@@ -255,10 +255,10 @@ export const TALES = {
 // worth: a fair price. help: points of chance for the hero who wears it. fans: who comes to buy.
 export const MATS = { heartroot: 'Heartroot', bark: 'Ironbark', silk: 'Ghost silk', eyeball: 'Watcher eye', dscale: 'Dragon scale', hscale: 'Hardened scale', core: 'Magma core' };
 export const ARMOR = {
-  rootbound: { name: 'Rootbound', level: 3, needs: { heartroot: 8, bark: 4 }, fee: 60, worth: 900, charm: 30, help: 12, fans: 'RH', about: 'Druid armor, grown around a living heart.' },
-  watchrobe: { name: 'Watcher’s Robe', level: 4, needs: { eyeball: 6, silk: 6 }, fee: 180, worth: 2200, charm: 45, help: 18, fans: 'M', about: 'A mage’s robe with six eyes. They never blink at once.' },
-  dragonscale: { name: 'Red Dragonscale', level: 5, needs: { dscale: 10, heartroot: 4 }, fee: 450, worth: 5200, charm: 70, help: 26, fans: 'KB', about: 'A knight’s armor of overlapping scales, wings and all.' },
-  magmaheart: { name: 'Magmaheart', level: 7, needs: { hscale: 20, heartroot: 17, core: 12 }, fee: 1500, worth: 15000, charm: 120, help: 36, fans: 'KB', about: 'Black rock over living fire. Its heart still beats.' },
+  rootbound: { name: 'Rootbound', level: 3, needs: { heartroot: 8, bark: 4 }, fee: 60, worth: 900, charm: 30, help: 12, fans: 'RH', about: 'Druid armor, grown around a living heart.', say: 'It smells like rain. I think it is growing.' },
+  watchrobe: { name: 'Watcher’s Robe', level: 4, needs: { eyeball: 6, silk: 6 }, fee: 180, worth: 2200, charm: 45, help: 18, fans: 'M', about: 'A mage’s robe with six eyes. They never blink at once.', say: 'It sees everything. Even behind me. Especially behind me.' },
+  dragonscale: { name: 'Red Dragonscale', level: 5, needs: { dscale: 10, heartroot: 4 }, fee: 450, worth: 5200, charm: 70, help: 26, fans: 'KB', about: 'A knight’s armor of overlapping scales, wings and all.', say: 'Let the dragon be afraid of ME for once.' },
+  magmaheart: { name: 'Magmaheart', level: 7, needs: { hscale: 20, heartroot: 17, core: 12 }, fee: 1500, worth: 15000, charm: 120, help: 36, fans: 'KB', about: 'Black rock over living fire. Its heart still beats.', say: 'Is it supposed to be on fire? …I love it.' },
 };
 export const MASTER = 1.25, BUYER = 0.6; // what masterwork adds to the worth, and a buyer's chance a day
 for (const [id, a] of Object.entries(ARMOR)) FURNITURE[id] = { name: a.name, made: id, w: 2, d: 1, charm: a.charm, cost: 0, tall: 3.1, scale: 0.85 };

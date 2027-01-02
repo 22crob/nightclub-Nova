@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeChar, dress, clips } from './models.js';
 import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
+import { wear, undress } from './worn.js';
 import { inCrate } from './stockroom.js';
 import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF, HEROES, ARMOR, BUYER } from './data.js';
 import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, storeCount, costOfSold, noRoomFor } from './state.js';
@@ -145,7 +146,14 @@ export function makeHero(scene, k) {
   ring.position.y = 0.09;
   ring.name = 'ring';
   p.obj.add(ring);
+  suitUp(p, k);
   return p;
+}
+// Put the hero's own set on them. Horns and hoods make them taller, so words float higher.
+function suitUp(p, k) {
+  if (!heroOf(k).armor) return;
+  wear(p.obj, heroOf(k).armor.id);
+  p.tall = 0.65;
 }
 // The treasure chest a winner carries home.
 function giveChest(p) {
@@ -303,6 +311,11 @@ export class Shop {
       if (p.wait < 1.2 && p.clip !== 'Idle_A') p.play('Idle_A');
       if (p.wait <= 0) { this.leave(p); this.on.heroTale(p); }
     } else if (p.state === 'stand' && !this.open) this.sendAway(p, 'Another day, then.');
+  }
+
+  // A hero who is in the shop right now changes on the spot.
+  suitUp(k) {
+    for (const p of this.people) if (p.hero === k && p.role !== 'lost') suitUp(p, k);
   }
 
   sendAway(p, line) {
@@ -501,6 +514,7 @@ export class Shop {
       if (!p.paid && p.wait < 0.9) this.charge(p);
       if (p.wait <= 0) { this.on.hush(p); this.leave(p); }
     } else if (p.state === 'leave' && there) {
+      if (p.hero) undress(p.obj);
       this.scene.remove(p.obj);
       p.mixer.stopAllAction();
       this.people.splice(this.people.indexOf(p), 1);

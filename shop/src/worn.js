@@ -2,9 +2,10 @@
 // (arms along x at y 1.11, head above 1.24) and hung on one bone, so it moves with the body.
 // Faces stay open, so you can tell who it is.
 import * as THREE from 'three';
-import { Bucket, rnd, reseed } from '../src/build.js';
-import { glow, limb, horn, curve, plate, lay, ball, lathe, LEAF, SCALE, shingles, shoulder, mat, mixer, shape, eye, ribbon } from '../src/armor.js';
-import { crust, tongue, coal, own, HEX, FIVE } from '../src/magma.js';
+import { moving } from './motion.js';
+import { Bucket, rnd, reseed } from './build.js';
+import { glow, limb, horn, curve, plate, lay, ball, lathe, LEAF, SCALE, shingles, shoulder, mat, mixer, shape, eye, ribbon } from './armor.js';
+import { crust, tongue, coal, own, HEX, FIVE } from './magma.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), BONE = 0xe6d9ba;
 const SIDES = [[1, 'l'], [-1, 'r']], HY = 1.72; // HY: middle of the head
@@ -236,14 +237,25 @@ const WORN = {
   },
 };
 
+// Take off whatever set they wear, and get their own clothes back.
+export function undress(obj) {
+  const old = [];
+  obj.traverse((o) => {
+    if (o.name === 'worn') old.push(o);
+    if (o.userData.plain) { o.visible = true; o.material = o.userData.plain; delete o.userData.plain; }
+  });
+  for (const g of old) { g.removeFromParent(); g.traverse((o) => { moving.delete(o); if (o.userData.own) o.geometry.dispose(); }); }
+}
 // Put a set on a character. Works in any pose: pieces are placed by where each bone was when the body was modelled.
 export function wear(obj, id) {
+  undress(obj);
   reseed(11);
   const skin = []; let sk;
   obj.traverse((o) => { if (o.isSkinnedMesh) { skin.push(o); sk ??= o.skeleton; } });
   const groups = {}, kits = {};
   const at = (bone) => groups[bone] ??= (() => {
     const i = sk.bones.findIndex((b) => b.name === bone), g = new THREE.Group();
+    g.name = 'worn';
     if (i < 0) throw new Error('no bone ' + bone);
     const m = sk.boneInverses[i].clone();
     if (bone === 'head') m.multiply(new THREE.Matrix4().makeTranslation(0, HY, 0)).scale(V(1.09, 1.09, 1.09)).multiply(new THREE.Matrix4().makeTranslation(0, -HY, 0)); // room for hair
@@ -259,6 +271,7 @@ export function wear(obj, id) {
   const { body } = WORN[id](kit, at);
   for (const [bone, t] of Object.entries(kits)) for (const q of Object.values(t)) q.build(at(bone), !q.material.isMeshBasicMaterial);
   for (const o of skin) {
+    o.userData.plain = o.material;
     if (HIDE.test(o.name)) { o.visible = false; continue; }
     if (/Head$/.test(o.name)) continue;
     o.material = o.material.clone(); o.material.color.set(body);

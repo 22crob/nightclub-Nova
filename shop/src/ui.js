@@ -200,6 +200,10 @@ export function heroCard() {
       <div class="stack">${c.rec ? btn('suitsale', a.sale ? 'Stop selling it' : 'Put it up for sale', { cls: a.sale ? '' : 'go' }) : btn('suitshow', ui.phase === 'prep' ? 'Put it in the shop' : 'You can place it once the day is over', { cls: 'go', off: ui.phase !== 'prep' })}
       ${heroes.map((k) => btn('suitwear', heroOf(k).trip ? `${nameOf(k)} is away` : `Give it to ${nameOf(k)}: +${d.help}% on every adventure`, { arg: k, off: !!heroOf(k).trip })).join('')}
       ${c.rec ? btn('suitstore', 'Take it off the floor') : ''}${btn('closetale', c.rec ? 'Done' : 'Decide later', { cls: 'quiet' })}</div>`;
+  } else if (c.type === 'worn') { // a hero has just put a set on
+    const a = heroOf(c.k).armor, d = ARMOR[a.id];
+    el.innerHTML = `<div class="told win"><img class="reveal" src="${ui.thumbs.worn}" alt="${nameOf(c.k)} wearing ${d.name}"><h2>${nameOf(c.k)} wears ${armorName(a)}</h2><p class="quote">“${d.say}”</p>
+      <p class="good"><b>+${d.help}% on every adventure.</b></p><p>They’ll walk in wearing it from now on.</p></div>${btn('closetale', 'Off you go, hero', { cls: 'go wide' })}`;
   } else if (c.type === 'ask') {
     const { k, place, gear } = c, p = PLACES[place], n = odds(k, place, gear), [word, tone] = mood(n);
     el.innerHTML = `<div class="who"><img src="${ui.thumbs['hero' + k]}" alt=""><div><h2>${fullName(k)}</h2><p>${heroOf(k).wins ? '“Back again! Fill my pack, and I’ll fill your purse.”' : '“I have courage, but no coin. Lend me some gear, and half the treasure is yours.”'}</p>${heroOf(k).armor ? `<span class="good">Wears ${armorName(heroOf(k).armor)}, +${ARMOR[heroOf(k).armor.id].help}%</span>` : ''}</div></div>

@@ -832,7 +832,78 @@ async function magma() {
   await browser.close();
 }
 
-const all = { magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
+// Heroes walk in wearing what you gave them.
+async function worn() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  await get(() => { const { S, act } = __shop; Object.assign(S, { fame: 1900, gold: 20750, room: 1, music: false, floor: 'slate', wall: 'sea', stockroom: 1, storeDoor: 3, store: { hero: 9, life: 9 } }); act.room(); act.buy('heal', 6); });
+  const plain = await get(() => __shop.ui.thumbs.heroK);
+  // every set goes on every hero, moves with them, and is cleaned up again
+  const fit = await get(() => {
+    const { heroes, moving } = __shop, was = moving.size, out = [];
+    for (const k of 'KBM') for (const id of Object.keys(__shop.data.ARMOR)) {
+      heroes.heroOf(k).armor = { id, fine: false };
+      const t = performance.now(), p = __shop.makeHero(__shop.scene, k), ms = performance.now() - t;
+      let parts = 0, tris = 0, left = 0, bare = 0;
+      p.obj.traverse((o) => { if (o.name === 'worn') { parts++; o.traverse((m) => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; }); } });
+      const arm = p.obj.getObjectByName('lowerarmr').getObjectByName('worn'), at = () => { p.obj.updateMatrixWorld(true); return arm.matrixWorld.elements.slice(12, 15).join(); };
+      const a = at(); p.play('Walking_A'); p.mixer.update(0.3); p.mixer.update(0.3); const moved = a !== at();
+      __shop.undress(p.obj);
+      p.obj.traverse((o) => { if (o.name === 'worn') left++; if (o.isSkinnedMesh && !o.visible) bare++; });
+      p.obj.removeFromParent();
+      out.push({ k, id, parts, moved, left, bare, ms: Math.round(ms), tris: Math.round(tris) });
+    }
+    for (const k of 'KBM') heroes.heroOf(k).armor = null;
+    return { out, leak: moving.size - was };
+  });
+  assert(fit.leak === 0 && fit.out.every((f) => f.parts >= 7 && f.moved && !f.left && !f.bare), JSON.stringify(fit));
+  console.log('suits:', fit.out.map((f) => `${f.k} ${f.id} ${f.ms}ms ${f.tris}`).join(', '));
+  // give it from the card: you see them in it, and the pictures change
+  const canvas = () => get(() => { const c = document.querySelector('canvas'); return [c.width, c.height]; }), size = await canvas();
+  await get(() => { const { S, act } = __shop; act.close(); S.armory.push({ id: 'magmaheart', fine: true }); act.suit(0); });
+  await page.click('[data-k=suitwearK]');
+  assert(await page.isVisible('.reveal') && (await page.textContent('#taleCard')).includes('Masterwork Magmaheart'), 'you see them wearing it');
+  assert.deepEqual(await canvas(), size);
+  await snap('worn_reveal');
+  await page.setViewportSize({ width: 390, height: 700 });
+  assert(await get(() => { const r = document.querySelector('[data-k=closetale]').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }), 'the reveal fits a phone');
+  await snap('worn_phone');
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.click('[data-k=closetale]');
+  assert(await get(() => __shop.ui.thumbs.heroK) !== plain, 'their picture wears it too');
+  // they walk in wearing it, and change on the spot if you give them another
+  const seen = await get(() => {
+    const { act, step, shop, heroes } = __shop;
+    for (const k of 'BM') heroes.heroOf(k).rest = 99;
+    act.open(); for (let i = 0; i < 900 && !shop.asker; i++) step(0.05);
+    let n = 0; shop.asker?.obj.traverse((o) => { if (o.name === 'worn') n++; });
+    return { k: shop.asker?.hero, parts: n };
+  });
+  assert(seen.k === 'K' && seen.parts >= 8, JSON.stringify(seen));
+  await get(() => __shop.draw()); await snap('worn_shop', 0.4);
+  await get(() => __shop.act.meet()); await snap('worn_card'); await get(() => __shop.act.closetale());
+  const swap = await get(() => {
+    const { S, act, shop } = __shop, was = shop.asker.obj.getObjectByName('worn');
+    S.armory.push({ id: 'dragonscale', fine: false }); act.suit(0); act.suitwear('K'); act.closetale();
+    return [S.armory.map((a) => a.id).join(), was.parent === null, !!shop.asker.obj.getObjectByName('worn')];
+  });
+  assert.deepEqual(swap, ['magmaheart', true, true]);
+  await get(() => __shop.draw()); await snap('worn_change', 0.4);
+  // lost with the armor: the next hero comes in their own clothes
+  const after = await get(() => {
+    const { S, act, step, ui, heroes, moving, shop } = __shop;
+    act.nothero(); heroes.sendOff('K', 'woods', ['hero']); Object.assign(heroes.heroOf('K').trip, { end: 'lost', back: S.day + 1 });
+    for (let i = 0; i < 9000 && ui.phase !== 'report'; i++) { if (ui.card) act.closetale(); step(0.05); }
+    const still = [...moving].filter((m) => { for (let o = m; o; o = o.parent) if (o.name === 'worn') return true; return false; }).length;
+    act.nextDay(); act.buy('heal', 5); act.close(); act.open();
+    for (let i = 0; i < 1800 && S.tales[0]?.day !== S.day; i++) step(0.05);
+    return { still, end: S.tales[0]?.end, armor: heroes.heroOf('K').armor, pic: ui.thumbs.heroK };
+  });
+  assert(after.still === 0 && after.end === 'lost' && after.armor === null && after.pic === plain, JSON.stringify({ ...after, pic: after.pic === plain }));
+  await browser.close();
+}
+
+const all = { worn, magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));
