@@ -125,7 +125,7 @@ export class Nav {
   }
 
   // A quiet spot out of everyone's way, for the stocker to wait in.
-  quietSpot() {
+  quietSpot(nth = 0) { // nth: leave room beside whoever already stands in the best one
     const busy = [...this.serve, ...this.queue, ...[...this.stands.values()].flat(), { x: 1, z: DOOR.z }];
     let best = null, far = -1;
     for (let k = 0; k < this.ok.length; k++) {
@@ -135,7 +135,11 @@ export class Nav {
       const d = Math.min(3, ...busy.map((b) => Math.hypot(b.x - x, b.z - z))) - (x + z) * 0.01;
       if (d > far) { far = d; best = { x, z, face: -0.6 }; }
     }
-    return best;
+    if (!nth) return best;
+    const first = this.quietSpot(nth - 1);
+    const near = this.ok.map((ok, k) => (ok ? this.at(k) : null)).filter((q) => q && q[0] > 0.5 && Math.hypot(q[0] - first.x, q[1] - first.z) >= 1.3);
+    near.sort((a, b) => Math.hypot(a[0] - first.x, a[1] - first.z) - Math.hypot(b[0] - first.x, b[1] - first.z));
+    return near[0] ? { x: near[0][0], z: near[0][1], face: -0.6 } : first;
   }
 
   clear(a, b) {

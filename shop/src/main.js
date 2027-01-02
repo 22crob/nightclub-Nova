@@ -9,11 +9,12 @@ import { Music, Band, TUNES } from './music.js';
 import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
 import { Nav, whyNot, findDoor, hangSpot, footprint, toFloor } from './walk.js';
-import { Shop } from './people.js';
+import { Shop, makeHero } from './people.js';
+import { heroOf, nameOf, fullName, sendOff, comeBack, gearFor, odds, help, atHome } from './heroes.js';
 import { makeHerb } from './herbs.js';
-import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO } from './data.js';
 import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares } from './state.js';
-import { ui, render, hud, nearText, actionBar, toast, report, hideReport } from './ui.js';
+import { ui, render, hud, nearText, actionBar, toast, report, hideReport, heroCard, banner } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -132,7 +133,19 @@ function chime() {
 // Bubbles from the pot, then a rising run of notes for a good brew or a sad one for a dud.
 function brewSound(good) {
   if (!audio || audio.state !== 'running') return;
-  const note = (f, to, at, len, vol, type = 'sine') => {
+  for (let i = 0; i < 7; i++) { const f = 180 + Math.random() * 260; note(f, f * 2, i * 0.06 + Math.random() * 0.03, 0.09, 0.09); }
+  if (good) [587, 740, 880, 1175].forEach((f, i) => note(f, f, 0.42 + i * 0.09, 0.4, 0.06, 'triangle'));
+  else note(200, 90, 0.42, 0.45, 0.1, 'triangle');
+}
+// Horns for a winner, a low pair of notes for a limp home, a slow bell for the lost.
+function heroSound(end) {
+  if (!audio || audio.state !== 'running') return;
+  if (end === 'win') [[392, 0], [392, 0.16], [392, 0.32], [523, 0.48], [659, 0.48], [784, 0.86], [523, 0.86]].forEach(([f, at], i) => note(f, f, at, i < 3 ? 0.18 : 0.9, 0.06, 'sawtooth'));
+  else if (end === 'hurt') { note(294, 290, 0, 0.5, 0.09, 'triangle'); note(233, 225, 0.35, 0.8, 0.09, 'triangle'); }
+  else if (end === 'lost') [0, 1.1].forEach((at) => { note(196, 196, at, 1.6, 0.1); note(466, 466, at, 0.9, 0.03); });
+  else { note(587, 587, 0, 0.2, 0.06, 'triangle'); note(784, 784, 0.14, 0.4, 0.06, 'triangle'); }
+}
+function note(f, to, at, len, vol, type = 'sine') {
     const o = audio.createOscillator(), g = audio.createGain(), w = audio.currentTime + at;
     o.type = type;
     o.frequency.setValueAtTime(f, w);
@@ -142,10 +155,6 @@ function brewSound(good) {
     o.connect(g).connect(audio.destination);
     o.start(w);
     o.stop(w + len);
-  };
-  for (let i = 0; i < 7; i++) { const f = 180 + Math.random() * 260; note(f, f * 2, i * 0.06 + Math.random() * 0.03, 0.09, 0.09); }
-  if (good) [587, 740, 880, 1175].forEach((f, i) => note(f, f, 0.42 + i * 0.09, 0.4, 0.06, 'triangle'));
-  else note(200, 90, 0.42, 0.45, 0.1, 'triangle');
 }
 // Browsers only allow sound after a click, a tap or a key.
 let music;
@@ -207,6 +216,13 @@ function makeThumbs() {
     p.obj.updateMatrixWorld(true);
     shot(k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.84);
   }
+  for (const k of Object.keys(HEROES)) {
+    const p = makeHero(new THREE.Scene(), k);
+    p.obj.getObjectByName('ring').removeFromParent();
+    p.mixer.update(0.3);
+    p.obj.updateMatrixWorld(true);
+    shot('hero' + k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.84);
+  }
   renderer.setClearColor(0, old);
 }
 const hired = S.staff;
@@ -232,6 +248,23 @@ const shop = new Shop(scene, {
       kinds: 'The stockroom has nothing for your empty shelves. Buy more on the Stock page.',
       blocked: 'Your stocker can’t reach the stockroom. Move whatever blocks its door.' }[why]);
   },
+  heroAsks(p) {
+    say(p, 'I need someone to back me!', 9999);
+    heroSound('ask');
+    callButton();
+  },
+  heroGone() { callButton(); },
+  heroHome(p) {
+    const t = p.tale = comeBack(p.hero, shop.log);
+    heroSound(t.end);
+    banner(...{ win: [`${t.name} returns!`, `Victory at ${PLACES[t.place].name}`], hurt: [`${t.name} limps home`, `Beaten at ${PLACES[t.place].name}`], lost: ['Grim news', `A stranger has word from ${PLACES[t.place].name}`] }[t.end], t.end);
+    if (t.gold) tag(p, 'coin', `+${t.gold}`, 2.4);
+    syncAll();
+    save();
+    render();
+  },
+  // the story opens by itself, unless the shop is running without you
+  heroTale(p) { if (!S.auto && !ui.card) { ui.card = { type: 'tale', tale: p.tale }; heroCard(); } },
   sale(p, total) { tag(p, 'coin', `+${total}`, 1.8); chime(); hud(shop.time); if (ui.tab) render(); },
   dayOver(log) {
     const r = closeDay(log);
@@ -245,6 +278,11 @@ const shop = new Shop(scene, {
   },
 });
 let levelAtOpen = 1;
+function callButton() {
+  const p = shop.asker, b = $('call');
+  b.hidden = !p || ui.phase !== 'open';
+  if (p) b.textContent = `Talk to ${nameOf(p.hero)}`;
+}
 
 function rebuildRoom() {
   shell?.remove();
@@ -304,16 +342,16 @@ function updateHold() {
   hold.problem = whyNot(room(), others(), hold.rec);
   pose(hold.group, hold.rec);
   showMark(hold.rec, hold.problem ? 0xff4a3c : 0x5dff7a);
-  actionBar('hold', hold.rec, hold.problem, !hold.from);
+  actionBar('hold', hold.rec, hold.problem, hold.gift ? 'gift' : !hold.from);
 }
-function takeInHand(type, from) {
+function takeInHand(type, from, gift) {
   letGo();
   pick(null);
   const rec = from ? { ...from } : { type, x: room().w / 2, z: room().d / 2, rot: 0 };
   if (FURNITURE[type].cat && !from) rec.items = Array(slotsOf(type)).fill(null);
   const group = from ? pieces.get(from) : buildPiece(type);
   if (!from) scene.add(group);
-  hold = { rec, from, group };
+  hold = { rec, from, group, gift };
   if (!from && FURNITURE[type].wall) Object.assign(rec, hangSpot(room(), others(), { ...rec, rot: 0 }) ?? { z: 0 });
   else if (!from) { // start somewhere it fits, close to the middle
     const { w, d } = room(), spots = [];
@@ -336,11 +374,12 @@ function letGo() {
 }
 function putDown() {
   if (!hold || hold.problem) return;
-  const { rec, from, group } = hold, set = FURNITURE[rec.type].set, had = set && setDone(set);
+  const { rec, from, group, gift } = hold, set = FURNITURE[rec.type].set, had = set && setDone(set);
   if (from) Object.assign(from, { x: rec.x, z: rec.z, rot: rec.rot });
   else {
-    const cost = FURNITURE[rec.type].cost;
+    const cost = gift ? 0 : FURNITURE[rec.type].cost;
     if (S.gold < cost) return;
+    if (gift) S.gifts.splice(S.gifts.indexOf(rec.type), 1);
     S.gold -= cost;
     rec.id = S.nextId++;
     S.furniture.push(rec);
@@ -409,7 +448,11 @@ canvas.addEventListener('pointermove', (e) => { if (hold && e.pointerType === 'm
 canvas.addEventListener('pointerup', (e) => {
   if (!down || e.button || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) return;
   down = null;
-  if (ui.phase !== 'prep') return;
+  if (ui.phase !== 'prep') { // tap the hero to talk
+    aim(e);
+    if (shop.asker && ray.intersectObject(shop.asker.obj, true).length) act.meet();
+    return;
+  }
   if (hold) { follow(e); if (e.pointerType === 'mouse') putDown(); return; }
   aim(e);
   const hit = ray.intersectObjects([...pieces.values()].filter((g) => g.visible), true)[0];
@@ -486,6 +529,35 @@ const act = {
     render();
   },
   place(type) { takeInHand(type); },
+  gift(type) { if (S.gifts.includes(type)) takeInHand(type, null, true); },
+  meet() {
+    if (!shop.asker) return;
+    const k = shop.asker.hero, open = Object.keys(PLACES).filter((q) => PLACES[q].level <= level());
+    ui.card = { type: 'ask', k, place: open[0], gear: [] };
+    heroCard();
+  },
+  where(q) { ui.card.place = q; heroCard(); },
+  pack(id) {
+    const g = ui.card.gear;
+    if (g.includes(id)) g.splice(g.indexOf(id), 1);
+    else if (g.length < HERO.slots) g.push(id);
+    heroCard();
+  },
+  sendhero() {
+    const { k, place, gear } = ui.card, p = shop.asker;
+    if (!p || !sendOff(k, place, gear)) return;
+    S.heroAsked = S.day;
+    ui.card = null;
+    heroCard();
+    p.hold(gear.find((id) => ITEMS[id].cat !== 'potion') ?? gear[0]);
+    shop.sendAway(p, `To ${PLACES[place].name}!`);
+    heroSound('ask');
+    syncAll();
+    save();
+    render();
+  },
+  nothero() { S.heroAsked = S.day; ui.card = null; heroCard(); if (shop.asker) shop.sendAway(shop.asker, 'Another day, then.'); },
+  closetale() { ui.card = null; heroCard(); },
   herb(id) {
     ui.brewNote = ui.pot.length < 3 ? null : { text: 'The pot is full. Tap an herb in it to take it out.' };
     if (ui.pot.length < 3) ui.pot.push(id);
@@ -518,7 +590,7 @@ const act = {
   sign() { if (S.sign < 3 && pay(SIGN.costs[S.sign])) { S.sign++; changed(); } },
   speed() { ui.speed = { 1: 2, 2: 4, 4: 1 }[ui.speed]; render(); },
   open() {
-    if (ui.phase === 'open') { shop.closeDoors(); ui.phase = 'closing'; render(); return; }
+    if (ui.phase === 'open') { shop.closeDoors(); ui.phase = 'closing'; render(); callButton(); return; }
     if (ui.phase !== 'prep') return;
     if (!S.furniture.some((f) => f.items?.some(Boolean))) { toast('Your shelves are empty. Buy some stock first.'); ui.tab = 'stock'; render(); resize(); return; }
     letGo();
@@ -579,6 +651,7 @@ document.addEventListener('click', (e) => {
 });
 addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') turn();
+  if (e.key === 'Escape' && ui.card) { ui.card = null; heroCard(); return; } // an asking hero keeps waiting
   if (e.key === 'Escape') { if (hold || picked) act.cancel(); else if (ui.tab) act.close(); }
 });
 
@@ -617,7 +690,7 @@ let t = 0, shown = 0;
 function step(dt) {
   t += dt;
   shop.update(dt);
-  if (ui.phase === 'open' && !shop.open) { ui.phase = 'closing'; render(); }
+  if (ui.phase === 'open' && !shop.open) { ui.phase = 'closing'; render(); callButton(); }
   for (const x of [...tags]) if ((x.age += dt / ui.speed) > x.life) drop(x);
   shell.hinge.rotation.y += ((shop.doorWanted() ? 1.75 : 0) - shell.hinge.rotation.y) * Math.min(1, dt * 5);
 }
@@ -641,12 +714,14 @@ if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;
-  for (let i = 0; i < ui.speed; i++) step(dt);
-  runItself(dt);
+  if (!ui.card) { // the shop waits while you talk to a hero
+    for (let i = 0; i < ui.speed; i++) step(dt);
+    runItself(dt);
+  }
   draw();
 });
 $('loading').remove();

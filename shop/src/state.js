@@ -12,6 +12,9 @@ const fresh = () => ({
   recipes: { heal: 1 }, tried: [], brews: 0, brewed: {},
   // the stockroom's size (0 is none), where its door is, and the goods kept in the back
   stockroom: 0, storeDoor: 3, store: {},
+  // heroes: each one's name number, wins and adventure; decorations they found (gifts)
+  // and free herbs (pouch) not used yet
+  heroes: {}, heroAsked: 0, gifts: [], pouch: {}, tales: [], fallen: [],
   music: true,
   stats: { opened: 0, sold: 0, bestProfit: 0 },
   furniture: [
@@ -131,7 +134,11 @@ export function addStock(id) {
 // ---- brewing ----
 export const cauldrons = () => S.furniture.filter((f) => FURNITURE[f.type].brews).length;
 export const brewsLeft = () => Math.max(0, cauldrons() * BREWS - S.brews);
-export const potCost = (pot) => pot.reduce((n, h) => n + HERBS[h].cost, 0);
+// Herbs the heroes brought home are free.
+export function potCost(pot) {
+  const have = { ...S.pouch };
+  return pot.reduce((n, h) => n + (have[h]-- > 0 ? 0 : HERBS[h].cost), 0);
+}
 const mixKey = (pot) => [...pot].sort().join('+');
 export const tried = (pot) => S.tried.includes(mixKey(pot));
 export const recipeFor = (pot) => Object.keys(RECIPES).find((id) => mixKey(RECIPES[id].herbs) === mixKey(pot));
@@ -147,6 +154,7 @@ export function brew(pot) {
   const cost = potCost(pot);
   if (pot.length !== 3 || !brewsLeft() || S.gold < cost) return null;
   S.gold -= cost;
+  for (const h of pot) if (S.pouch[h] && !--S.pouch[h]) delete S.pouch[h];
   const id = recipeFor(pot);
   if (!id) {
     if (!tried(pot)) S.tried.push(mixKey(pot));
@@ -212,7 +220,7 @@ export function pickNews() {
 
 // Closes the books on a day.
 export function closeDay(log) {
-  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost - rent - pay };
+  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost + log.loot - log.gear - rent - pay };
   S.gold = Math.max(0, S.gold - rent - pay);
   S.stats.bestProfit = Math.max(S.stats.bestProfit, r.profit);
   S.history.push({ day: r.day, profit: r.profit });

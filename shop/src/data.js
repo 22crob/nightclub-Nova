@@ -187,3 +187,40 @@ export const NEWS = [
   { text: 'Giants are throwing rocks again', items: ['might', 'feather', 'heal', 'greataxe'] },
 ];
 export const NEWS_PAY = 1.3;
+
+// Heroes you can back with gear from your shelves. likes: who they are as a customer
+// (see fans above). dye: the clothes that change colour, as dress() takes it. When one is lost, the next name takes their place.
+export const HEROES = {
+  K: { class: 'Knight', level: 2, names: ['Bram', 'Odo', 'Petra', 'Aldric', 'Wenna'], dye: [0.93, 1, 0.12] },
+  B: { class: 'Barbarian', level: 3, names: ['Torva', 'Grum', 'Hild', 'Skarn', 'Yrsa'], dye: [0.93, 1, 0.58] },
+  M: { class: 'Mage', level: 4, names: ['Mira', 'Fenwick', 'Isolde', 'Quill', 'Zephan'], dye: [0.45, 0.85, 0.5] },
+};
+export const HERO_TITLES = [[0, 'the Hopeful'], [1, 'the Brave'], [3, 'the Renowned'], [6, 'the Legendary']]; // by wins
+export const HERO = { slots: 3, perWin: 4, maxWin: 20, rest: 2, replace: 3, pull: 0.03, maxPull: 0.3, epic: 0.15, often: 0.6 };
+// base: chance to win with no help (percent). gold: your half. grim: how often a failure is for good.
+export const PLACES = {
+  woods: { name: 'Whispering Woods', level: 2, days: 1, base: 38, gold: [60, 110], fame: 6, grim: 0.12, likes: ['bow', 'cure', 'dagger', 'axe', 'feather', 'xbow'],
+    herbs: ['moss', 'mush', 'root'], finds: ['bear', 'shrooms', 'raven'], find: 0.3, about: 'Wolves, bandits and very rude mushrooms.' },
+  crypt: { name: 'The Old Crypt', level: 3, days: 2, base: 18, gold: [180, 320], fame: 18, grim: 0.3, likes: ['ghost', 'heal', 'round', 'sword', 'book', 'crest', 'wand'],
+    herbs: ['mush', 'dust'], finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
+  peak: { name: 'Dragon’s Peak', level: 5, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might'],
+    herbs: ['scale'], finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
+};
+// {g} is the gear that mattered most, {n} the hero.
+export const TALES = {
+  woods: {
+    win: ['“Bandits! Six of them! Then I pulled out your {g}, and there were none.”', '“The wolves took one look at your {g} and went home.”', '“I got lost for a day. Then I found where the bandits hide their gold.”'],
+    hurt: ['“A mushroom insulted me. I lost the fight, and your {g}.”', '“I ran from a bear. Your {g} did not run with me.”'],
+    lost: ['“I found this in the woods, by a cold campfire. {n} was nowhere to be seen.”', '“The trees were whispering a name. It was {n}.”'],
+  },
+  crypt: {
+    win: ['“The skeletons stood up. Your {g} sat them back down.”', '“There was a king down there. He did not need his crown anymore.”', '“It was dark and cold, and something kept giggling. Your {g} saved my life.”'],
+    hurt: ['“The door closed behind me. I got out. Your {g} did not.”', '“A ghost went right through me. I still can’t feel my knees.”'],
+    lost: ['“The crypt door is shut again. {n} went in. Nobody came out.”', '“There is a new name carved down there. {n}. I am sorry.”'],
+  },
+  peak: {
+    win: ['“IT BREATHED FIRE. I had your {g}. I WON. Look at all this gold!”', '“They will sing about this day. They will sing about your {g} too.”'],
+    hurt: ['“I saw the dragon. The dragon saw me. Your {g} melted.”', '“I rolled all the way down the mountain. I am alive. Mostly.”'],
+    lost: ['“The whole peak was on fire last night. {n} was up there.”', '“I found one boot on the mountain, still smoking. It was {n}’s.”'],
+  },
+};

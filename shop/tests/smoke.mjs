@@ -401,8 +401,16 @@ async function robot() {
       act.open();
       const log = shop.log;
       let late = 0;
-      for (let i = 0; i < 3000 && ui.phase !== 'report'; i++) { step(0.08); if (ui.phase === 'closing') late += 0.08; }
-      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late) };
+      for (let i = 0; i < 3000 && ui.phase !== 'report'; i++) {
+        step(0.08);
+        if (ui.card) act.closetale();
+        if (shop.asker) { // back them where the odds are fair, with the best gear it has
+          const k = shop.asker.hero, { gearFor, odds } = __shop.heroes;
+          const go = Object.keys(data.PLACES).reverse().filter((q) => data.PLACES[q].level <= level()).map((q) => [q, gearFor(k, q).slice(0, 3)]).find(([q, g]) => g.length && odds(k, q, g) >= 60);
+          if (go) { act.meet(); act.where(go[0]); go[1].forEach(act.pack); act.sendhero(); } else act.nothero();
+        }
+ if (ui.phase === 'closing') late += 0.08; }
+      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late), hero: `${log.loot}/-${log.gear}` };
       act.nextDay();
       return out;
     }));
@@ -509,7 +517,97 @@ async function decor() {
   await browser.close();
 }
 
-const all = { player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
+// Back a hero, and see all three endings through.
+async function heroes() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  await get(() => {
+    const { S, act } = __shop;
+    Object.assign(S, { fame: 900, gold: 9000, room: 1, music: false });
+    __shop.changed();
+    for (const k of ['rack', 'shields', 'rug', 'plant']) if (__shop.data.FURNITURE[k]) { act.place(k); if (__shop.hold.problem) act.cancel(); else act.drop(); }
+    for (const id of ['heal', 'cure', 'dagger', 'sword', 'axe', 'round', 'greataxe']) act.buy(id, 3);
+    act.close();
+    act.open();
+    for (let i = 0; i < 900 && !__shop.shop.asker; i++) __shop.step(0.05);
+  });
+  assert(await get(() => !!__shop.shop.asker), 'a hero comes asking on the first day there can be one');
+  await get(() => __shop.draw());
+  await snap('hero_asks', 0.2);
+  await page.click('#call');
+  assert(await page.isDisabled('[data-k=sendhero]'), 'no gear, no adventure');
+  const picks = await page.$$eval('.gear .card', (a) => a.slice(0, 2).map((b) => b.dataset.arg));
+  const before = await get((ids) => ids.map((id) => __shop.S.furniture.flatMap((f) => f.items ?? []).filter((x) => x === id).length), picks);
+  for (const id of picks) await page.click(`[data-k=pack${id}]`);
+  await snap('hero_card');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await snap('hero_card_phone');
+  assert(await get(() => { const r = document.querySelector('[data-k=sendhero]').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }), 'the send button is always in reach on a phone');
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.click('[data-k=sendhero]');
+  const sent = await get((ids) => {
+    const { S, shop } = __shop, k = Object.keys(S.heroes).find((q) => S.heroes[q].trip);
+    return { k, back: S.heroes[k].trip.back - S.day, gear: S.heroes[k].trip.gear.length, left: ids.map((id) => S.furniture.flatMap((f) => f.items ?? []).filter((x) => x === id).length), asker: !!shop.asker };
+  }, picks);
+  assert(sent.back === 1 && sent.gear === 2 && !sent.asker && sent.left.every((n, i) => n === before[i] - 1), 'off with the gear: ' + JSON.stringify(sent));
+  await page.reload();
+  await ready(page);
+  // one day each for a win, a limp home and a loss
+  for (const end of ['win', 'hurt', 'lost']) {
+    const out = await get(([end, k]) => {
+      const { S, act, step, shop, ui, heroes } = __shop;
+      for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+      const h = heroes.heroOf(k);
+      h.rest = 0;
+      if (!h.trip) { S.store = { heal: 2, greataxe: 1, sword: 1 }; if (!heroes.sendOff(k, 'woods', ['heal', 'sword'])) throw new Error('not sent'); }
+      h.trip.end = end; h.trip.back = S.day;
+      const was = { wins: h.wins, n: h.n, gold: S.gold, gifts: S.gifts.length, pouch: Object.keys(S.pouch).length };
+      act.buy('heal', 3); act.close(); act.open();
+      for (let i = 0; i < 1800 && S.tales[0]?.day !== S.day; i++) step(0.05);
+      return { was, now: { wins: h.wins, n: h.n, gifts: S.gifts.length, pouch: Object.keys(S.pouch).length, rest: h.rest - S.day, trip: h.trip }, loot: shop.log.loot, gear: shop.log.gear, tale: S.tales[0], fallen: S.fallen.length };
+    }, [end, sent.k]);
+    assert(out.tale?.end === end && !out.now.trip, `${end}: the tale is told: ` + JSON.stringify(out));
+    await page.waitForTimeout(700); // the big title fades in
+    assert(await page.isVisible('#banner b'), 'the big title shows');
+    await get(() => { const b = document.querySelector('#banner'); b.style.cssText = 'visibility: visible; animation: none'; }); // hold it for the picture
+    await snap('hero_' + end, 0.35);
+    await get(() => { document.querySelector('#banner').style.cssText = ''; });
+    await get(() => { for (let i = 0; i < 80 && !__shop.ui.card; i++) __shop.step(0.05); });
+    await snap(`hero_${end}_tale`);
+    if (end === 'win') assert(out.loot >= 60 && out.now.wins === out.was.wins + 1 && out.now.gifts + out.now.pouch > out.was.gifts + out.was.pouch, 'a win pays: ' + JSON.stringify(out));
+    if (end === 'hurt') assert(out.gear > 0 && out.now.rest === 2, 'hurt: ' + JSON.stringify(out));
+    if (end === 'lost') assert(out.now.n === out.was.n + 1 && out.now.wins === 0 && out.fallen === 1 && !out.loot, 'lost: ' + JSON.stringify(out));
+    await page.click('[data-k=closetale]');
+  }
+  // what they found is free to place, and free herbs make cheaper brews
+  const gift = await get(() => {
+    const { S, act, step, ui, heroes } = __shop;
+    for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+    S.furniture = S.furniture.filter((f) => f.type === 'counter' || f.type === 'shelf');
+    S.gifts = ['bear'];
+    __shop.changed();
+    const gold = S.gold;
+    act.tab('build'); act.cat('decor');
+    document.querySelector('[data-k=giftbear]').click();
+    act.drop();
+    return { paid: gold - S.gold, left: S.gifts.length, placed: S.furniture.some((f) => f.type === 'bear') };
+  });
+  assert.deepEqual(gift, { paid: 0, left: 0, placed: true });
+  await get(() => { __shop.act.close(); document.querySelector('#heroes').click(); });
+  await snap('hero_panel', 0);
+  // nobody answers: the hero leaves when the doors close, and the day still ends
+  const ignored = await get(() => {
+    const { S, act, step, ui, shop } = __shop;
+    S.heroAsked = 0; act.buy('heal', 5); act.close(); act.open();
+    let seen = false;
+    for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) { seen ||= !!shop.asker; step(0.05); }
+    return { seen, phase: ui.phase, call: document.querySelector('#call').hidden };
+  });
+  assert.deepEqual(ignored, { seen: true, phase: 'report', call: true });
+  await browser.close();
+}
+
+const all = { heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));

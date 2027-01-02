@@ -1,5 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH, HEROES, HERO, PLACES } from './data.js';
+import { heroOf, nameOf, fullName, titleOf, heroPull, odds, help, gearFor, inHand, findName } from './heroes.js';
 import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone, sparesList } from './state.js';
 import { slotsOf } from './furniture.js';
 
@@ -9,7 +10,7 @@ const coin = '<i class="gold"></i>';
 const btn = (act, label, { cls = '', off = false, arg = '', arg2 = '' } = {}) =>
   `<button type="button" class="${cls}" data-act="${act}" data-arg="${arg}" data-arg2="${arg2}" data-k="${act}${arg}${arg2}"${off ? ' disabled' : ''}>${label}</button>`;
 
-export const ui = { tab: null, buildCat: 'display', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null };
+export const ui = { tab: null, buildCat: 'display', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null, card: null };
 
 export function hud(time) {
   $('gold').textContent = fmt(S.gold);
@@ -79,13 +80,13 @@ function brewPanel() {
   const say = note ? note.text : !full ? (pot.length ? `Add ${3 - pot.length} more.` : 'Add three herbs. You can use the same one twice.')
     : known ? `This makes ${BATCH} bottles of ${ITEMS[id].name.toLowerCase()}.` : tried(pot) ? `You tried this. ${nearText(nearly(pot))}` : 'A new mix. Who knows?';
   const herbs = Object.entries(HERBS).map(([k, h]) => {
-    const ok = unlocked(h);
-    return `<button type="button" class="card herb" data-act="herb" data-arg="${k}" data-k="herb${k}"${!ok ? ' disabled' : ''}><img src="${ui.thumbs[k]}" alt=""><b>${h.name}</b><span>${ok ? coin + h.cost : `Level ${h.level}`}</span></button>`;
+    const ok = unlocked(h) || S.pouch[k];
+    return `<button type="button" class="card herb" data-act="herb" data-arg="${k}" data-k="herb${k}"${!ok ? ' disabled' : ''}><img src="${ui.thumbs[k]}" alt=""><b>${h.name}</b><span>${!ok && !S.pouch[k] ? `Level ${h.level}` : S.pouch[k] ? `${S.pouch[k]} free` : coin + h.cost}</span></button>`;
   }).join('');
   const all = Object.entries(RECIPES), got = all.filter(([k]) => S.recipes[k]);
   const book = [...got, ...all.filter(([k]) => !S.recipes[k])].map(([k, r]) => (S.recipes[k]
     ? `<div class="row recipe"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>${ITEMS[k].name}</b><span class="mix">${r.herbs.map((h) => `<img src="${ui.thumbs[h]}" alt="${HERBS[h].name}" title="${HERBS[h].name}">`).join('')} sells for ${coin}${priceOf(k)}</span></div>
-      ${btn('recipe', `Brew ${coin}${r.cost}`, { arg: k, off: !left || S.gold < r.cost || lv < r.level })}</div>`
+      ${btn('recipe', `Brew ${coin}${potCost(r.herbs)}`, { arg: k, off: !left || S.gold < potCost(r.herbs) || lv < r.level })}</div>`
     : `<div class="row recipe unknown"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>Unknown potion</b><span>${r.level > lv ? `You need herbs from level ${r.level}.` : `“${r.clue}”`}</span></div></div>`)).join('');
   return `<div class="pot"><div class="slots">${slots}</div><p class="say ${note?.cls ?? ''}" role="status">${note?.id ? `<img src="${ui.thumbs[note.id]}" alt="">` : ''}<span>${say}</span></p>
     ${btn('brew', !left ? 'The cauldron needs a rest until tomorrow' : full ? `Brew for ${coin}${cost}` : 'Brew', { cls: 'go wide', off: !left || !full || S.gold < cost })}
@@ -114,7 +115,8 @@ function buildPanel() {
         <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : f.wall ? ', wall' : ''}`}</span>
         <span>${ok ? coin + f.cost : `Level ${f.level}`}</span></button>`;
     }).join('')}</div>`;
-    body = (ui.buildCat !== 'decor' ? cards((f) => f.cat) : cards((f) => f.charm && !f.set) + Object.entries(SETS).map(([k, s]) =>
+    const gifts = S.gifts.length ? `<h3>Found by your heroes<span>free to place</span></h3><div class="cards">${S.gifts.map((k) => `<button type="button" class="card" data-act="gift" data-arg="${k}" data-k="gift${k}"><img src="${ui.thumbs[k]}" alt=""><b>${FURNITURE[k].name}</b><span>${FURNITURE[k].charm} charm</span></button>`).join('')}</div><h3>To buy</h3>` : '';
+    body = (ui.buildCat !== 'decor' ? cards((f) => f.cat) : gifts + cards((f) => f.charm && !f.set) + Object.entries(SETS).map(([k, s]) =>
       `<h3>${s.name}<span>${setCount(k)}/${setPieces(k).length} placed</span></h3><p class="note set">${setDone(k) ? `Complete: ${s.charm} extra charm.` : `Place all six for ${s.charm} extra charm.`}</p>${cards((f) => f.set === k)}`).join('')) + `<p class="note">${ui.buildCat === 'decor'
       ? 'Charm brings in more customers, and they pay more. Repeats of the same piece count for less.'
       : 'Tap a piece in the shop to move, turn or sell it.'}</p>`;
@@ -156,7 +158,76 @@ function staffPanel() {
     <p class="note">${wages() ? `Wages come to ${wages()} gold a day. ` : ''}You do the buying. The stocker only puts out what is in the stockroom.</p>`;
 }
 
-const PANELS = { brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
+// ---- heroes ----
+const days = (n) => (n === 1 ? '1 day' : `${n} days`);
+const mood = (n) => (n >= 75 ? ['Good odds', 'good'] : n >= 50 ? ['Could go either way', 'warn'] : n >= 25 ? ['Risky', 'bad'] : ['Nearly hopeless', 'bad']);
+function heroPanel() {
+  const rows = Object.entries(HEROES).map(([k, d]) => {
+    const h = heroOf(k), t = h.trip, locked = d.level > level();
+    const where = locked ? `Arrives when your shop is level ${d.level}.`
+      : t ? `At ${PLACES[t.place].name}. ${t.back <= S.day ? 'Due back today.' : `Back in ${days(t.back - S.day)}.`}`
+      : h.rest > S.day ? (h.wins || S.tales.some((q) => q.who === nameOf(k)) ? `Resting for ${days(h.rest - S.day)}.` : `On the way to town. ${days(h.rest - S.day)} to go.`) : 'In town. May drop by while you’re open.';
+    return `<div class="hire${locked ? ' locked' : ''}"><img src="${ui.thumbs['hero' + k]}" alt=""><div class="what"><b>${locked ? `A ${d.class.toLowerCase()}` : fullName(k)}</b><span>${locked ? '' : `${d.class}, ${h.wins} ${h.wins === 1 ? 'adventure' : 'adventures'} won. `}${where}</span>
+      ${t ? `<span class="mix">Took ${t.gear.map((g) => `<img src="${ui.thumbs[g.id]}" alt="${ITEMS[g.id].name}" title="${ITEMS[g.id].name}">`).join('')}</span>` : ''}</div></div>`;
+  }).join('');
+  const pull = Math.round(heroPull() * 100);
+  return `<p>Heroes come in looking for a backer. Give them gear from your shelves, and you get half the treasure if they make it home.</p>${rows}
+    ${pull ? `<p class="good">Their stories bring in ${pull}% more customers.</p>` : ''}
+    ${S.tales.length ? `<h3>Tales</h3>${S.tales.map((t) => `<div class="tale ${t.end}"><b>Day ${t.day}: ${t.name}, ${PLACES[t.place].name}</b><p>${t.text}</p><span>${outcome(t)}</span></div>`).join('')}` : ''}
+    ${S.fallen.length ? `<p class="note">Never forgotten: ${S.fallen.join(', ')}.</p>` : ''}`;
+}
+const outcome = (t) => (t.end === 'lost' ? 'Never came home.' : `Brought you ${t.gold} gold${t.find || t.herbs ? ` and ${t.herbs ? `${t.herbs.n} × ` : 'a find: '}${findName(t).toLowerCase()}` : ''}.`);
+
+// The card over the game: a hero asking for help, or the tale of one who is back.
+export function heroCard() {
+  const c = ui.card, el = $('taleCard'), top = el.scrollTop, key = document.activeElement?.dataset?.k;
+  $('tale').hidden = !c;
+  if (!c) return;
+  if (c.type === 'ask') {
+    const { k, place, gear } = c, p = PLACES[place], n = odds(k, place, gear), [word, tone] = mood(n);
+    el.innerHTML = `<div class="who"><img src="${ui.thumbs['hero' + k]}" alt=""><div><h2>${fullName(k)}</h2><p>${heroOf(k).wins ? '“Back again! Fill my pack, and I’ll fill your purse.”' : '“I have courage, but no coin. Lend me some gear, and half the treasure is yours.”'}</p></div></div>
+      <h3>Where to?</h3><div class="places">${Object.entries(PLACES).map(([q, d]) => {
+        const ok = unlocked(d);
+        return `<button type="button" class="place${q === place ? ' on' : ''}" data-act="where" data-arg="${q}" data-k="where${q}"${ok ? '' : ' disabled'}><b>${d.name}</b><span>${ok ? `${days(d.days)}, ${coin}${d.gold[0]} to ${fmt(d.gold[1])} for you` : `Level ${d.level}`}</span></button>`;
+      }).join('')}</div><p class="dim">${p.about}</p>
+      <h3>Pack their bag<span>${gear.length} of ${HERO.slots}</span></h3>
+      <div class="cards gear">${gearFor(k, place).map((id) => {
+        const on = gear.includes(id);
+        return `<button type="button" class="card${on ? ' on' : ''}" data-act="pack" data-arg="${id}" data-k="pack${id}" aria-pressed="${on}"${!on && gear.length >= HERO.slots ? ' disabled' : ''}><img src="${ui.thumbs[id]}" alt=""><b>${ITEMS[id].name}</b><span class="${p.likes.includes(id) ? 'good' : ''}">+${help(id, k, place)}%</span><span>${inHand(id)} left</span></button>`;
+      }).join('') || '<p>You have nothing in stock to lend.</p>'}</div>
+      <div class="foot"><div class="line"><b class="${tone}">${word}</b><b>${n}% chance</b></div><div class="bar odds ${tone}"><i style="width:${n}%"></i></div>
+      <p class="dim">If they win, weapons and shields come back. Potions get used up.</p>
+      <div class="acts">${btn('sendhero', gear.length ? `Send ${nameOf(k)} off` : 'Pick some gear first', { cls: 'go', off: !gear.length })}${btn('nothero', 'Not today')}</div></div>`;
+  } else {
+    const t = c.tale, got = [];
+    if (t.gold) got.push(`<figure><i class="gold big"></i><figcaption>${fmt(t.gold)} gold</figcaption></figure>`);
+    if (t.find) got.push(`<figure><img src="${ui.thumbs[t.find]}" alt=""><figcaption>${findName(t)}</figcaption></figure>`);
+    if (t.herbs) got.push(`<figure><img src="${ui.thumbs[t.herbs.id]}" alt=""><figcaption>${t.herbs.n} × ${findName(t)}</figcaption></figure>`);
+    const names = (a) => list(a.map((id) => ITEMS[id].name.toLowerCase()));
+    el.innerHTML = `<div class="told ${t.end}"><img src="${ui.thumbs['hero' + t.k]}" alt=""><h2>${t.end === 'win' ? `${t.name} is back!` : t.end === 'hurt' ? `${t.name} limps home` : `${t.name} is gone`}</h2>
+      <p class="dim">${PLACES[t.place].name}</p><p class="quote">${t.text}</p>
+      ${t.epic ? '<p class="good"><b>A secret treasure room! Twice the gold.</b></p>' : ''}${got.length ? `<h3>Your share</h3><div class="soon">${got.join('')}</div>` : ''}
+      ${t.kept.length ? `<p>Back in your shop: ${names(t.kept)}.</p>` : ''}${t.gone.length ? `<p class="dim">${t.end === 'win' ? 'Used up' : 'Lost'}: ${names(t.gone)}.</p>` : ''}
+      ${t.find ? '<p>Place it from Build, under Decorations. It’s free.</p>' : ''}${t.rank ? `<p class="good"><b>${t.who} is now known as ${t.who} ${t.rank}.</b></p>` : ''}
+      ${t.end === 'hurt' ? `<p>${t.who} needs ${days(HERO.rest)} of rest.</p>` : ''}</div>
+      ${btn('closetale', t.end === 'win' ? 'Well done!' : t.end === 'hurt' ? 'Get some rest' : 'Rest well', { cls: 'go wide' })}`;
+  }
+  el.scrollTop = c.shown ? top : 0;
+  c.shown = true;
+  (el.querySelector(`[data-k="${key}"]`) ?? el.querySelector(c.type === 'ask' ? '.place.on' : '.go'))?.focus({ preventScroll: true });
+}
+let bannerOff;
+export function banner(title, text, cls) {
+  const el = $('banner');
+  el.className = '';
+  el.innerHTML = `<b>${title}</b><span>${text}</span>`;
+  void el.offsetWidth; // start the animation again
+  el.className = `on ${cls}`;
+  clearTimeout(bannerOff);
+  bannerOff = setTimeout(() => { el.className = ''; }, 3600);
+}
+
+const PANELS = { heroes: ['Heroes', heroPanel],  brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
 
 export function render() {
   hud(ui.time ?? 0);
@@ -168,6 +239,9 @@ export function render() {
   $('open').disabled = ui.phase === 'closing';
   $('music').textContent = S.music ? 'Music on' : 'Music off';
   $('music').setAttribute('aria-pressed', S.music);
+  const out = Object.keys(HEROES).filter((k) => heroOf(k).trip).length;
+  $('heroes').hidden = level() < HEROES.K.level;
+  $('heroes').textContent = out ? `Heroes, ${out} away` : 'Heroes';
   $('speed').textContent = `${ui.speed}× speed`;
   const panel = $('panel'), key = document.activeElement?.dataset?.k, body = $('panelBody'), top = body.scrollTop;
   panel.hidden = !ui.tab;
@@ -187,7 +261,7 @@ export function actionBar(mode, rec, problem, paying) {
   el.hidden = !mode;
   if (!mode) return;
   const f = FURNITURE[rec.type];
-  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying ? `Costs ${f.cost} gold` : f.wall ? 'Slide it along a wall' : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
+  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying === 'gift' ? 'A gift from your heroes' : paying ? `Costs ${f.cost} gold` : f.wall ? 'Slide it along a wall' : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
     + (mode === 'hold'
       ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', f.wall ? 'Other wall' : 'Turn') + btn('cancel', 'Cancel')
       : (f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', f.wall ? 'Other wall' : 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
@@ -210,7 +284,7 @@ export function report(r, leveled) {
   const line = (l, v, c = '') => `<div class="${c}"><span>${l}</span><b>${v < 0 ? '−' : ''}${coin}${fmt(Math.abs(v))}</b></div>`;
   $('reportCard').innerHTML = `<h2>Day ${r.day} is done</h2>
     <p class="big ${r.profit < 0 ? 'bad' : ''}">${r.profit < 0 ? 'Lost' : 'Profit'} ${coin}${fmt(Math.abs(r.profit))}</p>
-    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}${r.pay ? line('Wages', -r.pay) : ''}</div>
+    <div class="cols"><div class="sums">${line(`${n} sold`, r.revenue)}${line('What they cost you', -r.cost)}${line('Rent', -r.rent)}${r.pay ? line('Wages', -r.pay) : ''}${r.loot ? line('Hero treasure', r.loot) : ''}${r.gear ? line('Hero gear lost or used', -r.gear) : ''}</div>
     <div class="chart" aria-label="Profit by day">${S.history.map((h) => `<div><em>${fmt(h.profit)}</em><i class="${h.profit < 0 ? 'bad' : ''}" style="height:${Math.max(3, (Math.abs(h.profit) / top) * 74)}px"></i><span>Day ${h.day}</span></div>`).join('')}</div></div>
     ${items.length ? `<div class="sold">${items.slice(0, 6).map(([id, c]) => `<figure><img src="${ui.thumbs[id]}" alt="${ITEMS[id].name}"><figcaption>${c}</figcaption></figure>`).join('')}</div>` : ''}
     <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}

@@ -4,8 +4,9 @@ import { makeChar, dress, clips } from './models.js';
 import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
 import { inCrate } from './stockroom.js';
-import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF } from './data.js';
+import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF, HEROES } from './data.js';
 import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, storeCount, costOfSold, noRoomFor } from './state.js';
+import { asking, dueBack, heroOf, heroPull } from './heroes.js';
 import { DOOR, STREET_X, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
@@ -119,8 +120,33 @@ function makeStocker(scene) {
   return p;
 }
 
+// A hero stands out: their own colours and a ring of gold light at their feet.
+export function makeHero(scene, k) {
+  const p = new Person(scene, KINDS[k]);
+  dress(p.obj, ...HEROES[k].dye);
+  p.obj.scale.setScalar(1.15);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28), new THREE.MeshBasicMaterial({ color: 0xffc64a, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.rotation.x = -PI / 2;
+  ring.position.y = 0.09;
+  ring.name = 'ring';
+  p.obj.add(ring);
+  return p;
+}
+// The treasure chest a winner carries home.
+function giveChest(p) {
+  const b = new Bucket(), g = new THREE.Group();
+  b.box(0.85, 0.42, 0.55, 0x7a4526, 0, 0, 0);
+  for (const x of [-0.3, 0.3]) b.box(0.1, 0.46, 0.6, 0xd9a93c, x, 0, 0);
+  b.box(0.76, 0.1, 0.46, 0xffc83a, 0, 0.24, 0);
+  for (let i = 0; i < 9; i++) b.add(new THREE.IcosahedronGeometry(0.1, 0), i % 4 ? 0xffd455 : i % 3 ? 0xd8283c : 0x4aa3ff, -0.3 + (i % 5) * 0.15, 0.32 + (i % 3) * 0.05, i % 2 ? 0.1 : -0.1);
+  b.box(0.85, 0.5, 0.1, 0x8a5233, 0, 0.5, -0.34, -0.35);
+  b.build(g);
+  g.position.set(0, 0.85, 0.62);
+  p.obj.add(g);
+}
+
 export class Shop {
-  // on: say, hush, pop, sale, stock, stuck, dayOver
+  // on: say, hush, pop, sale, stock, stuck, dayOver, heroAsks, heroHome, heroTale, heroGone
   constructor(scene, on) {
     Object.assign(this, { scene, on, people: [], open: false, time: 0 });
     this.keeper = new Person(scene, 'Ranger');
@@ -165,13 +191,59 @@ export class Shop {
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
-    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0 };
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0 };
+    // heroes due home today, then maybe one who needs a backer
+    const back = dueBack(), ask = asking();
+    this.visits = back.map((k, i) => ({ k, role: heroOf(k).trip.end, at: 8 + i * 14 + Math.random() * 5 }));
+    if (ask) this.visits.push({ k: ask, role: 'ask', at: back.length ? 14 + back.length * 14 : 10 + Math.random() * 12 });
+    this.asker = null;
     S.stats.opened++;
   }
 
   arrivalGap() {
-    const pull = (1 + 0.22 * (level() - 1)) * (1 + SIGN.more * S.sign) * (1 + Math.min(120, this.charm) / 160 + Math.max(0, this.charm - 120) / 450); // past 120, charm pulls in fewer
+    const pull = (1 + 0.22 * (level() - 1)) * (1 + SIGN.more * S.sign) * (1 + Math.min(120, this.charm) / 160 + Math.max(0, this.charm - 120) / 450) * (1 + heroPull()); // past 120, charm pulls in fewer
     return Math.max(1.6, ARRIVAL / pull) * (0.6 + Math.random() * 0.8);
+  }
+
+  heroVisit({ k, role }) {
+    const gone = role === 'lost'; // a stranger brings the news
+    const p = gone ? new Person(this.scene, KINDS.H) : makeHero(this.scene, k);
+    Object.assign(p, { hero: k, role, bag: [], wait: 0, state: 'come', pace: role === 'hurt' ? 0.55 : gone ? 0.8 : 1 });
+    p.pos.set(STREET_X, 0, DOOR.z);
+    p.obj.rotation.y = p.face = PI / 2;
+    if (role === 'win') giveChest(p);
+    const taken = this.people.filter((o) => o.hero).length;
+    const at = this.nav.quietSpot(taken);
+    this.people.push(p);
+    p.go(this.nav, at);
+  }
+
+  tickHero(p, there) {
+    if (p.state === 'come' && there) {
+      if (p.role === 'ask') {
+        p.state = 'stand';
+        p.play('Idle_B');
+        this.asker = p;
+        this.on.heroAsks(p);
+        return;
+      }
+      p.state = 'tell';
+      p.wait = 2.6;
+      if (p.role === 'win') p.play('Jump_Full_Short', { once: true });
+      if (p.role === 'hurt') p.play('Hit_A', { once: true });
+      this.on.heroHome(p);
+    } else if (p.state === 'tell') {
+      if (p.wait < 1.2 && p.clip !== 'Idle_A') p.play('Idle_A');
+      if (p.wait <= 0) { this.leave(p); this.on.heroTale(p); }
+    } else if (p.state === 'stand' && !this.open) this.sendAway(p, 'Another day, then.');
+  }
+
+  sendAway(p, line) {
+    if (p !== this.asker) return;
+    this.asker = null;
+    this.on.say(p, line, 3);
+    this.leave(p);
+    this.on.heroGone(p);
   }
 
   arrive() {
@@ -311,7 +383,8 @@ export class Shop {
       this.time += dt;
       this.next -= dt;
       if (this.time >= DAY_LENGTH) this.closeDoors();
-      else if (this.next <= 0) {
+      if (this.open && this.visits[0]?.at <= this.time) this.heroVisit(this.visits.shift());
+      if (this.open && this.next <= 0) {
         const r = room();
         if (this.people.filter((p) => p.state !== 'leave').length < (r.w * r.d) / 7) this.arrive();
         this.next = this.arrivalGap();
@@ -336,6 +409,7 @@ export class Shop {
   tick(p, dt) {
     const there = p.move(dt, this.people, this.nav);
     p.wait -= dt;
+    if (p.hero && p.state !== 'leave') { this.tickHero(p, there); p.mixer.update(dt); return; }
     if (p.state === 'peek' && there) {
       this.on.say(p, p.line, 3);
       p.state = 'sigh';
