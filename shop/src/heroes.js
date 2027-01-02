@@ -1,5 +1,5 @@
 // Backing heroes: who is home, their odds, and what an adventure brings back. No drawing in here.
-import { HEROES, HERO, HERO_TITLES, PLACES, TALES, ITEMS, ARMOR } from './data.js';
+import { HEROES, HERO, HERO_TITLES, PLACES, TALES, ITEMS, ARMOR, PLANS } from './data.js';
 import { S, level, unlocked, displays, stockOf, addStock, noRoomFor, costOfSold } from './state.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -36,20 +36,27 @@ function takeOne(id) { // from the back first, so the shelves stay full
   f.items[f.items.indexOf(id)] = null;
 }
 
+// Blueprints still to be found in a place, and who is out looking for one.
+export const plansAt = (place) => Object.keys(PLANS).filter((id) => PLANS[id].place === place && S.plans[id] !== 2);
+export const seeker = (id) => Object.keys(HEROES).find((k) => heroOf(k).trip?.plan === id);
+export const canSeek = (id, place) => plansAt(place).includes(id) && !seeker(id) && S.gold >= PLACES[place].fee;
+
+// plan: the blueprint to look for, instead of materials.
 // Off they go. How it ends is decided here, so reloading the page can't change it.
-export function sendOff(k, place, gear) {
+export function sendOff(k, place, gear, plan = null) {
   const p = PLACES[place];
-  if (!atHome(k) || !gear.length || gear.length > HERO.slots || new Set(gear).size < gear.length || !gear.every(inHand) || !unlocked(p)) return false;
+  if (!atHome(k) || !gear.length || gear.length > HERO.slots || new Set(gear).size < gear.length || !gear.every(inHand) || !unlocked(p) || (plan && !canSeek(plan, place))) return false;
+  if (plan) S.gold -= p.fee;
   const won = Math.random() * 100 < odds(k, place, gear);
   const best = [...gear].sort((a, b) => help(b, k, place) - help(a, k, place))[0];
   gear.forEach(takeOne);
-  heroOf(k).trip = { place, back: S.day + p.days, best, end: won ? 'win' : Math.random() < p.grim ? 'lost' : 'hurt', gear: gear.map((id) => ({ id, cost: costOfSold(id) })) };
+  heroOf(k).trip = { place, plan, back: S.day + p.days, best, end: won ? 'win' : Math.random() < p.grim ? 'lost' : 'hurt', gear: gear.map((id) => ({ id, cost: costOfSold(id) })) };
   return true;
 }
 
 // The day they're due: pay out, bring the gear home or write it off, and tell the tale.
 export function comeBack(k, log) {
-  const h = heroOf(k), { place, end, gear, best } = h.trip, p = PLACES[place], who = nameOf(k);
+  const h = heroOf(k), { place, end, gear, best, plan } = h.trip, p = PLACES[place], who = nameOf(k);
   const t = { k, who, name: fullName(k), place, end, day: S.day, gold: 0, mats: {}, find: null, kept: [], gone: [] };
   t.text = pick(TALES[place][end]).replaceAll('{g}', ITEMS[best].name.toLowerCase()).replaceAll('{n}', who);
   h.trip = null;
@@ -67,11 +74,13 @@ export function comeBack(k, log) {
     const own = (f) => S.furniture.some((q) => q.type === f) || S.gifts.includes(f);
     const finds = p.finds.filter((f) => !own(f));
     if (finds.length && Math.random() < p.find) S.gifts.push(t.find = pick(finds));
-    for (const [m, range] of Object.entries(p.mats)) t.mats[m] = between(range);
+    if (plan) { t.plan = plan; S.plans[plan] = 2; }
+    else for (const [m, range] of Object.entries(p.mats)) t.mats[m] = between(range);
   } else if (end === 'hurt') {
     t.gold = Math.round(p.gold[0] * 0.2);
     h.rest = S.day + HERO.rest;
-    t.mats[Object.keys(p.mats)[0]] = 1;
+    if (plan) { t.plan = plan; S.plans[plan] = Math.min(2, (S.plans[plan] ?? 0) + 1); t.half = S.plans[plan] < 2; }
+    else t.mats[Object.keys(p.mats)[0]] = 1;
   } else {
     S.fallen.push(t.name);
     if (h.armor) t.armor = h.armor.id;

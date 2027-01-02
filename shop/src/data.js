@@ -34,6 +34,17 @@ for (const [id, name, color, base, fans] of [
   ['life', 'Elixir of life', 'teal', 260, 'KBMRH'],
 ]) ITEMS[id] = { name, model: `potion:${color}`, cat: 'potion', secret: id, base, fans };
 
+// Special weapons. Nobody can make them until a hero brings home the blueprint (place: where it is hidden).
+export const PLANS = {
+  fang: { name: 'Moonfang dagger', place: 'woods', cat: 'weapon', cost: 46, base: 88, fans: 'RHK', about: 'Curved like the moon, and just as quiet.' },
+  thorn: { name: 'Thornbow', place: 'woods', cat: 'long', cost: 66, base: 125, fans: 'RH', about: 'It grew this way. Water it on Sundays.' },
+  grave: { name: 'Gravewarden shield', place: 'crypt', cat: 'shield', cost: 92, base: 175, fans: 'KB', about: 'It stares back at whoever hits it.' },
+  frost: { name: 'Frost blade', place: 'crypt', cat: 'weapon', cost: 115, base: 220, fans: 'KRB', about: 'Never melts. Never leave it in your lap.' },
+  ember: { name: 'Ember axe', place: 'peak', cat: 'weapon', cost: 200, base: 380, fans: 'BK', about: 'Forged in dragon fire, and still warm.' },
+  storm: { name: 'Stormcaller staff', place: 'peak', cat: 'long', cost: 225, base: 430, fans: 'MH', about: 'Please do not point it at the roof.' },
+};
+for (const [id, p] of Object.entries(PLANS)) ITEMS[id] = { ...p, model: `arm:${id}`, plan: id };
+
 // Brewing. Three herbs go in, BATCH bottles come out. Each cauldron brews BREWS batches a day.
 export const HERBS = {
   berry: { name: 'Redberries', level: 1, cost: 3 },
@@ -188,6 +199,7 @@ export const NEWS = [
   { text: 'Deer season has opened', items: ['bow', 'xbow'] },
   { text: 'The midsummer dance is tonight', items: ['love', 'luck', 'ale'] },
   { text: 'The old crypt stands open', items: ['ghost', 'heal', 'round'] },
+  { text: 'A collector of rare weapons is in town', items: ['fang', 'thorn', 'grave', 'frost', 'ember', 'storm'] },
   { text: 'Giants are throwing rocks again', items: ['might', 'feather', 'heal', 'greataxe'] },
 ];
 export const NEWS_PAY = 1.3;
@@ -202,14 +214,15 @@ export const HEROES = {
 export const HERO_TITLES = [[0, 'the Hopeful'], [1, 'the Brave'], [3, 'the Renowned'], [6, 'the Legendary']]; // by wins
 export const HERO = { slots: 3, perWin: 4, maxWin: 20, rest: 2, replace: 3, pull: 0.03, maxPull: 0.3, epic: 0.15, often: 0.75 };
 // mats: what a winner brings home (a limp home still brings one).
+// fee: what a hero needs for maps and bribes to hunt for a blueprint there instead of materials.
 // base: chance to win with no help (percent). gold: your half. grim: how often a failure is for good.
 export const PLACES = {
-  woods: { name: 'Whispering Woods', level: 2, days: 1, base: 38, gold: [60, 110], fame: 6, grim: 0.12, likes: ['bow', 'cure', 'dagger', 'axe', 'feather', 'xbow'],
-    mats: { heartroot: [3, 5], bark: [2, 3] }, finds: ['bear', 'shrooms', 'raven'], find: 0.3, about: 'Wolves, bandits and very rude mushrooms.' },
-  crypt: { name: 'The Old Crypt', level: 3, days: 2, base: 18, gold: [180, 320], fame: 18, grim: 0.3, likes: ['ghost', 'heal', 'round', 'sword', 'book', 'crest', 'wand'],
-    mats: { silk: [3, 5], eyeball: [2, 3] }, finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
-  peak: { name: 'Dragon’s Peak', level: 5, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might'],
-    mats: { dscale: [3, 5] }, finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
+  woods: { name: 'Whispering Woods', level: 2, days: 1, base: 38, gold: [60, 110], fame: 6, grim: 0.12, likes: ['bow', 'cure', 'dagger', 'axe', 'feather', 'xbow', 'fang', 'thorn'],
+    fee: 40, mats: { heartroot: [3, 5], bark: [2, 3] }, finds: ['bear', 'shrooms', 'raven'], find: 0.3, about: 'Wolves, bandits and very rude mushrooms.' },
+  crypt: { name: 'The Old Crypt', level: 3, days: 2, base: 18, gold: [180, 320], fame: 18, grim: 0.3, likes: ['ghost', 'heal', 'round', 'sword', 'book', 'crest', 'wand', 'thorn', 'ember'],
+    fee: 150, mats: { silk: [3, 5], eyeball: [2, 3] }, finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
+  peak: { name: 'Dragon’s Peak', level: 5, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might', 'grave', 'frost', 'storm'],
+    fee: 500, mats: { dscale: [3, 5] }, finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
 };
 // {g} is the gear that mattered most, {n} the hero.
 export const TALES = {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Bucket, makePotion, POTIONS, rnd, reseed } from './build.js';
 import { makeItem, makeChar, clips } from './models.js';
 import { ITEMS, FURNITURE } from './data.js';
+import { makeArm } from './arms.js';
 import { DECOR, GLOW } from './decor.js';
 import { suit } from './armor.js';
 import { moving } from './motion.js';
@@ -54,19 +55,20 @@ export const slotsOf = (type) => SLOTS[type]?.length ?? 0;
 
 export function modelOf(id) {
   const [name, key] = ITEMS[id].model.split(':');
+  if (name === 'arm') return makeArm(key);
   return key ? makePotion(key, { amber: 1, purple: 2, green: 2, bronze: 1, sky: 2, orange: 1, teal: 2 }[key] ?? 0) : makeItem(name);
 }
 function stand(type, slot, id) {
   const [x, y, z, turn, lean, s] = SLOTS[type][slot];
   const o = modelOf(id), holder = new THREE.Group();
-  const size = id === 'hero' || id === 'greataxe' ? s * 0.8 : s;
+  const size = ['hero', 'greataxe', 'frost', 'ember'].includes(id) ? s * 0.8 : s;
   if (type === 'table') { // wands and books lie down
     o.rotation.set(0, 0, PI / 2);
     holder.rotation.y = id === 'wand' ? PI / 2 : 0.25;
     if (id === 'wand') o.position.x = 0.2;
     else o.position.y = 0.06;
   } else o.rotation.x = -lean;
-  if (type !== 'table') holder.rotation.y = id === 'bow' || id === 'xbow' || id === 'siege' ? turn + 0.5 : turn;
+  if (type !== 'table') holder.rotation.y = id === 'bow' || id === 'thorn' || id === 'xbow' || id === 'siege' ? turn + 0.5 : turn;
   if (id === 'xbow' || id === 'siege') o.rotation.x = -PI / 2;
   holder.position.set(x, y, z);
   holder.scale.setScalar(size);

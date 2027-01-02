@@ -27,6 +27,9 @@ const LINES = {
   feather: ['For jumping off towers.', 'Last time I used a blanket.'], ghost: ['Grandmother owes me answers.', 'Is that one behind you?'],
   luck: ['I feel lucky already.', 'Off to play dice.'], fire: ['No open flames near me.', 'My soup was cold.'],
   life: ['They said it was a myth!', 'See you in a hundred years.'],
+  fang: ['It is singing to me.', 'So light. So quiet.'], thorn: ['Ow. I love it.', 'Does it need sunlight?'],
+  grave: ['It winked at me.', 'Nobody will hug me now. Good.'], frost: ['My fingers are numb. Perfect.', 'Is this real ice?'],
+  ember: ['It is WARM!', 'I will never need a campfire again.'], storm: ['My hair is standing up.', 'I felt thunder in it.'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -208,7 +211,7 @@ export class Shop {
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
-    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0, armor: 0 };
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0, armor: 0, search: 0 };
     // heroes due home today, then maybe one who needs a backer
     const back = dueBack(), ask = asking();
     this.visits = back.map((k, i) => ({ k, role: heroOf(k).trip.end, at: 8 + i * 14 + Math.random() * 5 }));

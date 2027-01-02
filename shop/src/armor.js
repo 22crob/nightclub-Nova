@@ -316,3 +316,4 @@ export const PARTS = {
 // Mark what a build made, so it is freed again with its group.
 export function suit(id, g) { SUITS[id](g); g.traverse((o) => { if (o.isMesh) o.userData.own = true; }); }
 export function makeMat(id) { const g = new THREE.Group(); PARTS[id](g); g.traverse((o) => { if (o.isMesh) o.userData.own = true; }); return g; }
+export { glow, limb, horn, curve, plate, lay, ball, lathe, LEAF };

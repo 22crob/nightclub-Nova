@@ -16,6 +16,8 @@ const fresh = () => ({
   // and free herbs (pouch) not used yet
   heroes: {}, heroAsked: 0, gifts: [], pouch: {}, tales: [], fallen: [],
   // the forge: materials, what the blacksmith is making, and finished armor not on show
+  // blueprints found: 1 is a torn half, 2 the whole plan
+  plans: {},
   mats: {}, craft: null, armory: [],
   music: true,
   stats: { opened: 0, sold: 0, bestProfit: 0 },
@@ -48,7 +50,7 @@ export function reset() {
 export const room = () => ({ ...ROOMS[S.room], back: S.stockroom ? { ...STOCKROOM[S.stockroom - 1], door: S.storeDoor } : null });
 export const level = () => LEVELS.filter((f) => S.fame >= f).length;
 export const priceOf = (id) => S.prices[id] ?? ITEMS[id].base;
-export const unlocked = (def) => (def.secret ? !!S.recipes[def.secret] : (def.level ?? 1) <= level());
+export const unlocked = (def) => (def.plan ? S.plans[def.plan] === 2 : def.secret ? !!S.recipes[def.secret] : (def.level ?? 1) <= level());
 export const displays = (cat) => S.furniture.filter((f) => f.items && (!cat || FURNITURE[f.type].cat === cat));
 export const capacity = (cat) => displays(cat).reduce((n, f) => n + f.items.length, 0);
 export const freeSlots = (cat) => displays(cat).reduce((n, f) => n + f.items.filter((i) => !i).length, 0);
@@ -186,7 +188,7 @@ export function noRoomFor(id) {
 // Goods go on the shelves first and then in the stockroom, or the other way round.
 export function buyStock(id, n, backFirst = false) {
   let got = 0;
-  if (ITEMS[id].secret) return 0;
+  if (ITEMS[id].secret || !unlocked(ITEMS[id])) return 0;
   while (got < n && S.gold >= ITEMS[id].cost && (backFirst ? stash(id) || addStock(id) : addStock(id) || stash(id))) { S.gold -= ITEMS[id].cost; got++; }
   return got;
 }
@@ -222,7 +224,7 @@ export function pickNews() {
 
 // Closes the books on a day.
 export function closeDay(log) {
-  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost + log.loot - log.gear + log.armor - rent - pay };
+  const rent = room().rent, pay = wages(), r = { day: S.day, ...log, rent, pay, profit: log.revenue - log.cost + log.loot - log.gear - log.search + log.armor - rent - pay };
   S.gold = Math.max(0, S.gold - rent - pay);
   S.stats.bestProfit = Math.max(S.stats.bestProfit, r.profit);
   S.history.push({ day: r.day, profit: r.profit });

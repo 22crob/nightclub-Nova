@@ -180,3 +180,9 @@ body:not([data-phase=prep]) #dock [data-arg=build] { display: none; }
 .stack { display: grid; gap: 8px; margin: 12px 0 16px; } .stack button { min-height: 48px; white-space: normal; }
 @media (max-width: 1000px) { #side { top: 122px; flex-direction: row; gap: 9px; } #side button { min-height: 40px; padding: 0 10px; } }
 @media (max-width: 480px) { #side { top: 144px; } }
+.print { flex: none; display: grid; place-items: center; width: 64px; height: 64px; background: linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 8px 8px, #1d3f63; box-shadow: inset 0 0 0 2px #0d2238, inset 0 0 0 3px #a9cbe666; }
+.print img { width: 54px; height: 54px; object-fit: contain; } .print.half { clip-path: polygon(0 0, 58% 0, 46% 18%, 60% 36%, 44% 56%, 58% 76%, 48% 100%, 0 100%); }
+.seek .place { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px; } .seek .place:first-child { display: block; } .seek .got { display: flex; align-items: center; gap: 4px; margin-top: 3px; } .seek .got img { width: 24px; height: 24px; }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; } .plans figure { margin: 0; display: flex; align-items: center; gap: 8px; min-width: 0; } .plans figcaption { text-align: left; line-height: 1.15; } .plans b, .plans figcaption span { display: block; } .plans b { font: 17px/1.1 var(--hand); } .plans figcaption span { font-size: 14px; color: var(--dim, #b7a88c); } .plans .have span { color: var(--good); } .plans .print { width: 54px; height: 54px; } .plans .print img { width: 46px; height: 46px; }
+.seek .print { width: 50px; height: 50px; } .seek .print img { width: 44px; height: 44px; }
+@media (max-width: 560px) { .seek .place { justify-content: flex-start; padding: 5px 8px; } .seek .print { width: 42px; height: 42px; } .seek .print img { width: 38px; height: 38px; } }

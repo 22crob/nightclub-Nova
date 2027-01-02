@@ -12,10 +12,10 @@ import { Nav, whyNot, findDoor, hangSpot, footprint, toFloor } from './walk.js';
 import { Shop, makeHero } from './people.js';
 import { forgeOf, make, finish as finishArmor, wear, worthOf, armorName, priceOfArmor, whyNotMake } from './forge.js';
 import { makeMat } from './armor.js';
-import { heroOf, nameOf, fullName, sendOff, comeBack, gearFor, odds, help, atHome } from './heroes.js';
+import { heroOf, nameOf, fullName, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek } from './heroes.js';
 import { makeHerb } from './herbs.js';
-import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO, MATS, ARMOR } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares } from './state.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES, HEROES, PLACES, HERO, MATS, ARMOR, PLANS } from './data.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares, stockOf } from './state.js';
 import { ui, render, hud, nearText, actionBar, toast, report, hideReport, heroCard, banner } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -282,7 +282,7 @@ const shop = new Shop(scene, {
   heroHome(p) {
     const t = p.tale = comeBack(p.hero, shop.log);
     heroSound(t.end);
-    banner(...{ win: [`${t.name} returns!`, `Victory at ${PLACES[t.place].name}`], hurt: [`${t.name} limps home`, `Beaten at ${PLACES[t.place].name}`], lost: ['Grim news', `A stranger has word from ${PLACES[t.place].name}`] }[t.end], t.end);
+    banner(...{ win: [`${t.name} returns!`, t.plan ? `With the blueprint for the ${ITEMS[t.plan].name}` : `Victory at ${PLACES[t.place].name}`], hurt: [`${t.name} limps home`, `Beaten at ${PLACES[t.place].name}`], lost: ['Grim news', `A stranger has word from ${PLACES[t.place].name}`] }[t.end], t.end);
     if (t.gold) tag(p, 'coin', `+${t.gold}`, 2.4);
     syncAll();
     save();
@@ -592,7 +592,8 @@ const act = {
     ui.card = { type: 'ask', k, place: open[0], gear: [] };
     heroCard();
   },
-  where(q) { ui.card.place = q; heroCard(); },
+  where(q) { Object.assign(ui.card, { place: q, plan: null }); heroCard(); },
+  seek(id) { ui.card.plan = id || null; heroCard(); },
   pack(id) {
     const g = ui.card.gear;
     if (g.includes(id)) g.splice(g.indexOf(id), 1);
@@ -600,8 +601,9 @@ const act = {
     heroCard();
   },
   sendhero() {
-    const { k, place, gear } = ui.card, p = shop.asker;
-    if (!p || !sendOff(k, place, gear)) return;
+    const { k, place, gear, plan } = ui.card, p = shop.asker;
+    if (!p || !sendOff(k, place, gear, plan)) return;
+    if (plan) shop.log.search += PLACES[place].fee;
     S.heroAsked = S.day;
     ui.card = null;
     heroCard();
@@ -785,7 +787,7 @@ if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR }, forge: { whyNotMake, worthOf }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, stock: stockOf, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES, HEROES, PLACES, MATS, ARMOR, PLANS }, forge: { whyNotMake, worthOf }, heroes: { heroOf, sendOff, comeBack, gearFor, odds, help, atHome, plansAt, canSeek }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;
