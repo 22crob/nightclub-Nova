@@ -122,6 +122,10 @@ async function phone() {
   await page.tap('[data-k=turn]');
   await page.tap('[data-k=drop]');
   assert.equal(await page.evaluate(() => __shop.S.furniture.at(-1).type), 'candles', 'Place puts it down');
+  await page.evaluate(() => { __shop.S.fame = 700; __shop.act.tab('stock'); });
+  await page.tap('[data-k=shelflong]');
+  assert(await page.evaluate(() => { const b = document.querySelector('#panelBody'); return b.scrollWidth <= b.clientWidth && [...document.querySelectorAll('.kinds button')].every((k) => k.scrollWidth <= k.clientWidth + 1); }), 'every tab fits a phone');
+  await snap('phone_tabs', 0);
   await browser.close();
 }
 
@@ -211,6 +215,17 @@ async function staff() {
   assert(shelves.quiet && shelves.said.includes('The stockroom is empty!'), 'the stocker speaks up when there is nothing to bring: ' + JSON.stringify(shelves));
   await page.click('[data-arg=stock]');
   await snap('store_panel');
+  // one kind of goods at a time, and the tabs stay in reach
+  const kinds = await page.$$eval('.kinds button:not(:disabled)', (a) => a.map((b) => b.dataset.arg));
+  assert(kinds.length >= 3, 'tabs: ' + kinds);
+  for (const k of kinds) {
+    await page.evaluate(() => { const b = document.querySelector('#panelBody'); b.scrollTop = b.scrollHeight; });
+    await page.click(`[data-k=shelf${k}]`);
+    const seen = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = r('#panelBody'), t = r('.kinds'), h = r('.kinds + h3'); return { ids: [...document.querySelectorAll('#panelBody .price [data-act=price]')].map((e) => __shop.data.ITEMS[e.dataset.arg].cat), ok: t.top >= b.top - 5 && h.top >= t.bottom - 1 && h.bottom <= b.bottom }; });
+    assert(seen.ids.length && seen.ids.every((c) => c === k) && seen.ok, k + ' ' + JSON.stringify(seen));
+    await snap('stock_' + k);
+  }
+  await page.click('[data-k=shelfpotion]');
   await page.click('[data-k=buyheal5]');
   await page.evaluate(() => { const { S, act, ui, step } = __shop; for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) step(0.05); act.nextDay(); S.auto = false; S.gold = 5000; act.close(); });
   const blocked = await page.evaluate(() => { const { whyNot, room, S } = __shop, r = room(); return whyNot(r, S.furniture, { type: 'chest', x: r.w - 0.5, z: S.storeDoor, rot: 0 }); });
@@ -439,6 +454,7 @@ async function robot() {
   await snap('phone', 0.3);
   await page.evaluate(() => __shop.act.tab('stock'));
   await snap('phone_stock');
+  assert(await page.evaluate(() => { __shop.act.closetale(); const b = document.querySelector('#panelBody'); return b.scrollWidth <= b.clientWidth && [...document.querySelectorAll('.kinds button')].every((k) => k.scrollWidth <= k.clientWidth + 1); }), 'the stock tabs fit a phone');
   await browser.close();
 }
 

@@ -11,7 +11,7 @@ const coin = '<i class="gold"></i>';
 const btn = (act, label, { cls = '', off = false, arg = '', arg2 = '' } = {}) =>
   `<button type="button" class="${cls}" data-act="${act}" data-arg="${arg}" data-arg2="${arg2}" data-k="${act}${arg}${arg2}"${off ? ' disabled' : ''}>${label}</button>`;
 
-export const ui = { tab: null, buildCat: 'display', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null, card: null };
+export const ui = { tab: null, buildCat: 'display', stockCat: 'potion', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null, card: null };
 
 export function hud(time) {
   $('gold').textContent = fmt(S.gold);
@@ -36,9 +36,14 @@ function moodOf(r) {
 
 function stockPanel() {
   const space = storeSpace(), back = S.stockroom;
-  const rows = Object.entries(CATS).map(([cat, label]) => {
-    const list = Object.keys(ITEMS).filter((id) => ITEMS[id].cat === cat && unlocked(ITEMS[id]));
-    if (!list.length) return '';
+  const inCat = (cat) => Object.keys(ITEMS).filter((id) => ITEMS[id].cat === cat);
+  const tabs = Object.entries(CATS).map(([cat, label]) => { // one tab for each kind of goods
+    const all = inCat(cat), open = all.filter((id) => unlocked(ITEMS[id])), on = ui.stockCat === cat, hot = open.some(wanted), cap = capacity(cat);
+    const has = open.length ? (cap ? `${cap - freeSlots(cat)}/${cap}` : 'None') : `Level ${Math.min(...all.map((id) => ITEMS[id].level ?? 99))}`;
+    return `<button type="button" class="${on ? 'on' : ''}${hot ? ' hot' : ''}" data-act="shelf" data-arg="${cat}" data-k="shelf${cat}" aria-pressed="${on}"${open.length ? '' : ' disabled'}><img src="${ui.thumbs[cat === 'long' ? 'xbow' : open[0] ?? all[0]]}" alt=""><b>${label.replace(' and', ',')}</b><span>${has}${hot ? '<i title="Wanted today"></i>' : ''}</span></button>`;
+  }).join('');
+  const rows = [[ui.stockCat, CATS[ui.stockCat]]].map(([cat, label]) => {
+    const list = inCat(cat).filter((id) => unlocked(ITEMS[id]));
     const cap = capacity(cat), free = freeSlots(cat);
     const need = Object.values(FURNITURE).find((f) => f.cat === cat).name.toLowerCase();
     return `<h3>${label}<span>${cap ? `${cap - free}/${cap} on show` : `needs a ${need}`}</span></h3>` + list.map((id) => {
@@ -59,7 +64,7 @@ function stockPanel() {
     ${spares.cost ? btn('spares', `Buy spares for the back for ${coin}${fmt(spares.cost)}`, { cls: 'wide' }) : ''}
     ${!storeCount() ? `<p class="warn">The stockroom is empty${S.staff.stocker ? ', so your stocker has nothing to put out' : ''}.</p>` : ''}
     ${waiting && !S.staff.stocker ? btn('putout', 'Put goods out on the shelves', { cls: 'wide' }) : ''}</div>` : '';
-  return room + (again.length ? btn('again', `${back ? 'Buy again' : 'Restock'} what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.${back ? ' What doesn’t fit on a shelf goes in the stockroom.' : ' A stockroom, under Grow, lets you buy in bulk.'}</p>`;
+  return room + (again.length ? btn('again', `${back ? 'Buy again' : 'Restock'} what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + `<div class="kinds">${tabs}</div>` + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.${back ? ' What doesn’t fit on a shelf goes in the stockroom.' : ' A stockroom, under Grow, lets you buy in bulk.'}</p>`;
 }
 
 const COLOR = { mana: 'blue', love: 'pink', cure: 'green', might: 'bronze', feather: 'sky blue', vanish: 'purple', ghost: 'white', luck: 'gold', fire: 'orange', life: 'teal' };
@@ -293,8 +298,12 @@ export function render() {
     const [title, draw] = PANELS[ui.tab];
     $('panelTitle').textContent = title;
     body.innerHTML = draw();
-    body.scrollTop = ui.shown === ui.tab + ui.buildCat ? top : 0;
+    const kinds = body.querySelector('.kinds'), same = ui.shown === ui.tab + ui.buildCat;
+    body.scrollTop = 0; // or the tabs, which stick, would measure as further down
+    // another kind of goods starts at the top of its list, with the tabs staying where they are
+    body.scrollTop = !same ? 0 : kinds && ui.shelf !== ui.stockCat ? Math.min(top, kinds.offsetTop) : top;
     ui.shown = ui.tab + ui.buildCat;
+    ui.shelf = ui.stockCat;
     if (key) body.querySelector(`[data-k="${key}"]`)?.focus({ preventScroll: true });
   }
 }

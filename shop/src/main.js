@@ -537,6 +537,7 @@ const act = {
   tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; ui.brewNote = null; render(); resize(); },
   close() { ui.tab = null; render(); resize(); },
   cat(a) { ui.buildCat = a; render(); },
+  shelf(a) { ui.stockCat = a; ui.shelf = null; render(); },
   // while you're open, deliveries go to the back and the stocker brings them out
   buy(id, n) { if (buyStock(id, +n, ui.phase !== 'prep' && !!S.staff.stocker)) { syncAll(); save(); render(); } },
   spares() { buySpares(); syncAll(); save(); render(); },
@@ -726,6 +727,7 @@ const act = {
     rebuildRoom();
     lookAtShop();
     ui.tab = 'stock';
+    ui.stockCat = 'potion';
     refresh();
   },
 };
