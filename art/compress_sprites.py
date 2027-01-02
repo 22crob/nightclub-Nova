@@ -6,6 +6,10 @@ Already-compressed files are skipped."""
 import glob
 import os
 from PIL import Image
+try:
+    import imagequant    # picks much better palettes (no blotches on cream or gold)
+except ImportError:
+    imagequant = None
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'game', 'src', 'assets', 'sprites')
 before = after = 0
@@ -16,6 +20,11 @@ for path in glob.glob(os.path.join(ROOT, '*.png')) + glob.glob(os.path.join(ROOT
     if im.mode == 'P':
         after += size
         continue
-    im.convert('RGBA').quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(path, optimize=True)
+    im = im.convert('RGBA')
+    if imagequant:
+        im = imagequant.quantize_pil_image(im, dithering_level=0.6, max_colors=256)
+    else:
+        im = im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    im.save(path, optimize=True)
     after += os.path.getsize(path)
 print(f'sprites: {before // 1024} KB -> {after // 1024} KB')

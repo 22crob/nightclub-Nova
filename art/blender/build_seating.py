@@ -318,7 +318,32 @@ def layers_at(root, seats):
 REACH = 0.4
 
 
-def occluders(base, meta, depth_dir):
+# The newer pieces have one picture per facing and no layers (guests sit on
+# top of it and the cut-outs cover them), and their own bench never covers a
+# guest facing the camera (own_bench()). Older ones can join when they're
+# rendered again. The number is how far from the middle their side and back
+# walls start, in game tiles.
+LEGS_CLEAR = {'goldBooth': 1.17}
+GUEST_HALF = 36     # game pixels: half the widest guest (a ponytail or a hat), and a bit
+
+
+def own_bench(d, meta, gx, gy, fx, fy, wall):
+    """Which pixels are the bench and backrest a guest at gx, gy (facing
+    fx, fy) sits on: whatever is beside or behind their knees, but not the
+    wall at the end of it. By gx + gy alone its far end counts as nearer the
+    camera than they are, and it cut into their shins and hair."""
+    import numpy as np
+    h, w = d.shape
+    px = np.arange(w)[None, :] + 0.5
+    across = (px - meta['originX'] * w) / (iso_rig.SUPERSAMPLE * iso_rig.TILE_W / 2)    # gx - gy
+    x, y = (d + across) / 2, (d - across) / 2
+    ahead = (x - gx) * fx + (y - gy) * fy
+    end_wall = np.abs(x * fy - y * fx) > wall
+    own_back = x * fx + y * fy < -wall
+    return (ahead < REACH) & (~end_wall | own_back)
+
+
+def occluders(base, meta, depth_dir, name=None):
     """For each facing and seat, the part of the piece that is nearer the
     camera than a guest sitting there (from the depth map), as its own
     image, <base>_occ<seat>_<facing>.png. The game draws it over that
@@ -340,7 +365,16 @@ def occluders(base, meta, depth_dir):
             look = math.radians(facing + turn)
             fx, fy = math.sin(look), math.cos(look)             # where the guest faces, game gx / gy
             plane = (x - y) + REACH * (fx + fy)                  # gx + gy of the front of their body
-            mask = Image.fromarray(((d > plane) & solid).astype(np.uint8) * 255)
+            hides = (d > plane) & solid
+            if name in LEGS_CLEAR and fx + fy > 0:
+                hides &= ~own_bench(d, meta, x, -y, fx, fy, LEGS_CLEAR[name])
+            if name in LEGS_CLEAR:
+                # Only as wide as a guest, or it covers the other guests' legs.
+                k = iso_rig.SUPERSAMPLE
+                mid = meta['originX'] * full.width + (x + y) * k * iso_rig.TILE_W / 2
+                px = np.arange(full.width)
+                hides &= (np.abs(px - mid) < GUEST_HALF * k)[None, :]
+            mask = Image.fromarray(hides.astype(np.uint8) * 255)
             mask = mask.filter(ImageFilter.MaxFilter(5))         # take the edge lines along
             alpha = np.minimum(np.asarray(full.getchannel('A')), np.asarray(mask))
             if alpha.max() < 8:
@@ -379,7 +413,7 @@ def build(name, preview_dir=None):
     bb.ROOT = root
     info = SEATING[name]()
     # A piece nobody sits on (a table) is one layer, like a decoration.
-    layers = layers_at(root, info['seats']) if info['seats'] else (lambda facing: {})
+    layers = layers_at(root, info['seats']) if info['seats'] and name not in LEGS_CLEAR else (lambda facing: {})
     base = f'seat_{name}'
     if preview_dir:
         os.makedirs(preview_dir, exist_ok=True)
@@ -404,7 +438,7 @@ def build(name, preview_dir=None):
     meta['seats'] = [[round(seat[0] * s, 4), round(seat[1] * s, 4), *seat[2:]] for seat in info['seats']]
     meta['sitLift'] = round(info['sitLift'] * s, 4)
     if info['seats']:
-        meta['occluders'] = occluders(base, meta, depth_dir)
+        meta['occluders'] = occluders(base, meta, depth_dir, name)
         if name in STOOLS:
             uncover_front(base, meta)
     meta.pop('crop', None)

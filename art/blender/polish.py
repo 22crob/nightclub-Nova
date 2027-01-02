@@ -12,6 +12,9 @@ What makes it look polished, for the next pieces:
   - metal that reads as metal: the scene has no surroundings to reflect, so
     shiny() paints light and dark bands by the angle of the reflection
   - framed, recessed panels instead of flat slabs
+  - showpieces (gold, chrome, marble, leather): real metal with a room to
+    reflect (showroom() / surroundings()), cushions with real puffed
+    diamonds (quilt()), and darker seams where parts meet (creased())
   - few, chunky details you can read at game size (big records, fat bottles
     with labels, mugs with foam), never many tiny ones
 """
@@ -460,12 +463,290 @@ def standing_table():
     return {'seats': [], 'sitLift': 0.0}
 
 
+# --- Showpieces: real materials in a room with something to reflect -----------
+
+def surroundings(scene):
+    """Gives shiny things a room to reflect (image based lighting, drawn with
+    nodes): only reflections see it, so the light on everything else stays
+    the same as the other furniture's. Without it metal=1 renders black."""
+    nt = scene.world.node_tree
+    bg = nt.nodes['Background']
+    out = next(n for n in nt.nodes if n.type == 'OUTPUT_WORLD')
+    tex = nt.nodes.new('ShaderNodeTexCoord')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+    nt.links.new(tex.outputs['Generated'], sep.inputs[0])
+    rng = nt.nodes.new('ShaderNodeMapRange')
+    rng.inputs['From Min'].default_value = -1
+    nt.links.new(sep.outputs['Z'], rng.inputs['Value'])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    cr = ramp.color_ramp
+    # Upright faces reflect the floor (the camera looks down), tops the room.
+    cr.elements[0].position, cr.elements[0].color = 0.0, (0.05, 0.045, 0.05, 1)
+    cr.elements[1].position, cr.elements[1].color = 1.0, (1.3, 1.25, 1.2, 1)
+    for pos, v in ((0.14, 0.12), (0.22, 0.75), (0.3, 0.9), (0.38, 0.16), (0.5, 0.1), (0.58, 0.95), (0.7, 1.3), (0.8, 0.35)):
+        cr.elements.new(pos).color = (v, v * 0.96, v * 0.92, 1)
+    nt.links.new(rng.outputs['Result'], ramp.inputs['Fac'])
+    room = nt.nodes.new('ShaderNodeBackground')
+    nt.links.new(ramp.outputs['Color'], room.inputs['Color'])
+    path = nt.nodes.new('ShaderNodeLightPath')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(path.outputs['Is Glossy Ray'], mix.inputs['Fac'])
+    nt.links.new(bg.outputs[0], mix.inputs[1])
+    nt.links.new(room.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs['Surface'])
+
+
+def showroom(scene):
+    """light_up() plus the surroundings, with shadows nearer grey than blue."""
+    light_up(scene)
+    surroundings(scene)
+    scene.cycles.samples = 48    # denoised, no visible difference, half the wait
+    lamps = {o.name.split('.')[0]: o.data for o in scene.objects if o.type == 'LIGHT'}
+    lamps['Fill'].color = (0.84, 0.88, 1.0)
+    lamps['Rim'].color = (1.0, 0.62, 0.8)
+
+
+def creased(mat, reach=0.1, dark=0.35):
+    """Ambient occlusion in the colour: darker where parts meet, so cushions
+    look pressed together and seams show at game size."""
+    nt = mat.node_tree
+    inp = nt.nodes['Principled BSDF'].inputs['Base Color']
+    ao = nt.nodes.new('ShaderNodeAmbientOcclusion')
+    ao.inputs['Distance'].default_value = reach
+    rng = nt.nodes.new('ShaderNodeMapRange')
+    rng.inputs['From Min'].default_value = 0.25
+    rng.inputs['From Max'].default_value = 0.95
+    rng.inputs['To Min'].default_value = dark
+    nt.links.new(ao.outputs['AO'], rng.inputs['Value'])
+    mul = nt.nodes.new('ShaderNodeVectorMath')
+    mul.operation = 'SCALE'
+    if inp.is_linked:
+        nt.links.new(inp.links[0].from_socket, mul.inputs[0])
+    else:
+        mul.inputs[0].default_value = tuple(inp.default_value[:3])
+    nt.links.new(rng.outputs['Result'], mul.inputs['Scale'])
+    mat.diffuse_color = (*mul.inputs[0].default_value, 1)    # for its edge lines
+    nt.links.new(mul.outputs['Vector'], inp)
+    return mat
+
+
+def leather(name, color, rough=0.38):
+    """Leather: a soft sheen that varies a little, and dark seams."""
+    mat = bb.principled(name, srgb(color), rough=rough)
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    bsdf.inputs['Coat Weight'].default_value = 0.25
+    bsdf.inputs['Coat Roughness'].default_value = 0.3
+    noise = nt.nodes.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = 9
+    rng = nt.nodes.new('ShaderNodeMapRange')
+    rng.inputs['To Min'].default_value = rough - 0.1
+    rng.inputs['To Max'].default_value = rough + 0.14
+    nt.links.new(noise.outputs['Fac'], rng.inputs['Value'])
+    nt.links.new(rng.outputs['Result'], bsdf.inputs['Roughness'])
+    return creased(mat)
+
+
+def metal(name, color, rough=0.2):
+    """Real metal; needs surroundings(). Flat tops all reflect one spot of
+    the room, so soft light and dark streaks run along it as well."""
+    mat = bb.principled(name, srgb(color), rough=rough, metal=1.0)
+    mat.diffuse_color = (*srgb(color), 1)
+    nt = mat.node_tree
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    dot = nt.nodes.new('ShaderNodeVectorMath')
+    dot.operation = 'DOT_PRODUCT'
+    dot.inputs[1].default_value = (1.0, 0.62, 0.9)
+    nt.links.new(geo.outputs['Position'], dot.inputs[0])
+    wave = nt.nodes.new('ShaderNodeMath')
+    wave.operation = 'SINE'
+    mul = nt.nodes.new('ShaderNodeMath')
+    mul.operation = 'MULTIPLY'
+    mul.inputs[1].default_value = 4.2
+    nt.links.new(dot.outputs['Value'], mul.inputs[0])
+    nt.links.new(mul.outputs['Value'], wave.inputs[0])
+    ramp = nt.nodes.new('ShaderNodeMapRange')
+    ramp.inputs['From Min'].default_value = -1
+    ramp.inputs['To Min'].default_value = 0.62
+    ramp.inputs['To Max'].default_value = 1.35
+    nt.links.new(wave.outputs['Value'], ramp.inputs['Value'])
+    sc = nt.nodes.new('ShaderNodeVectorMath')
+    sc.operation = 'SCALE'
+    sc.inputs[0].default_value = srgb(color)
+    nt.links.new(ramp.outputs['Result'], sc.inputs['Scale'])
+    nt.links.new(sc.outputs['Vector'], nt.nodes['Principled BSDF'].inputs['Base Color'])
+    return mat
+
+
+def flutes(name, a, b, face, axis, z0, z1, mat, step=0.1):
+    """Upright padded channels along a wall from a to b; `axis` is the way
+    the wall runs, `face` where its surface is."""
+    n = max(1, round((b - a) / step))
+    w = (b - a) / n
+    for k in range(n):
+        c = a + (k + 0.5) * w
+        x, y = (c, face) if axis == 'x' else (face, c)
+        cylinder(f'{name}Flute{k}', x, y, z0, z1, w * 0.56, mat, verts=20)
+        # No end caps: smoothed with the sides they darken the ends like a stain.
+        import bmesh
+        mesh = bpy.context.active_object.data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if len(f.verts) > 4], context='FACES_ONLY')
+        bm.to_mesh(mesh)
+        bm.free()
+        for poly in mesh.polygons:
+            poly.use_smooth = True
+
+
+def marble(name, base, vein):
+    mat = bb.principled(name, srgb(base), rough=0.12)
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    tex = nt.nodes.new('ShaderNodeTexCoord')
+    wave = nt.nodes.new('ShaderNodeTexWave')
+    wave.bands_direction = 'DIAGONAL'
+    for k, v in (('Scale', 1.5), ('Distortion', 11), ('Detail', 3), ('Detail Scale', 1.4)):
+        wave.inputs[k].default_value = v
+    nt.links.new(tex.outputs['Object'], wave.inputs['Vector'])
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    cr = ramp.color_ramp
+    cr.elements[0].position, cr.elements[0].color = 0.0, (*srgb(vein), 1)
+    cr.elements[1].position, cr.elements[1].color = 0.16, (*srgb(base), 1)
+    nt.links.new(wave.outputs['Fac'], ramp.inputs['Fac'])
+    nt.links.new(ramp.outputs['Color'], bsdf.inputs['Base Color'])
+    return mat
+
+
+def quilt(name, corner, along, out, width, height, mat, button, cols=3, rows=2, puff=0.055):
+    """A deep-buttoned panel standing up from `corner`: real puffed diamonds
+    (not dots on a flat board), running `along` and bulging `out`."""
+    fine = 14
+    nu, nv = cols * 2 * fine // 2, rows * 2 * fine // 2
+    verts, faces = [], []
+    for j in range(nv + 1):
+        for i in range(nu + 1):
+            u, v = i / nu, j / nv
+            a, b = u * cols + v * rows, u * cols - v * rows
+            d = (abs(math.sin(math.pi * a / 1)) * abs(math.sin(math.pi * b / 1))) ** 0.42
+            edge = min(1.0, min(u, 1 - u) * width / 0.035) * min(1.0, min(v, 1 - v) * height / 0.035)
+            h = puff * d * (edge ** 0.5)
+            verts.append((corner[0] + along[0] * u * width + out[0] * h,
+                          corner[1] + along[1] * u * width + out[1] * h, corner[2] + v * height))
+    for j in range(nv):
+        for i in range(nu):
+            k = j * (nu + 1) + i
+            faces.append((k, k + 1, k + nu + 2, k + nu + 1))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    bb._finish(obj, mat, 0)
+    obj.name = f'{name}Quilt'
+    from build_decor import sphere
+    for j in range(1, rows * 2):
+        for i in range(1, cols * 2):
+            if (i + j) % 2 == 0 and (i % 2 == (rows * 0 + j) % 2):
+                u, v = i / (cols * 2), j / (rows * 2)
+                sphere(f'{name}Pin{i}{j}', corner[0] + along[0] * u * width + out[0] * 0.012,
+                       corner[1] + along[1] * u * width + out[1] * 0.012, corner[2] + v * height, 0.017, button, segments=10)
+
+
+def gold_booth():
+    """The Gold VIP Booth as a showpiece: deep-buttoned cream leather, real
+    gold, a marble table and a champagne bucket. Same size and seats."""
+    cream = leather('CreamLeather', '#f0e0c4')
+    back = leather('CreamBack', '#e6d1ab')
+    pad = creased(bb.principled('CreamPad', srgb('#f0e0c4'), rough=0.45), reach=0.05, dark=0.62)
+    shell = paint('Shell', '#2a1c16', rough=0.25, coat=0.6)
+    gold = metal('Gold', '#f2b53c', rough=0.2)
+    silver = metal('Silver', '#dfe3ea', rough=0.16)
+    warm = glow('WarmStrip', '#ffb84a', 4)
+    # Dark plinth with a strip of light under the seats, on the open side too.
+    box('PlinthBack', -1.02, 1.02, 0.44, 1.02, 0, 0.09, shell, bevel=0.01)
+    for k, (x0, x1) in enumerate(((-1.02, -0.47), (0.47, 1.02))):
+        box(f'PlinthSide{k}', x0, x1, -0.96, 0.44, 0, 0.09, shell, bevel=0.01)
+    box('StripB', -0.47, 0.47, 0.432, 0.44, 0.045, 0.08, warm, bevel=0)
+    for k, x in enumerate((-0.47, 0.462)):
+        box(f'StripS{k}', x, x + 0.008, -0.96, 0.44, 0.045, 0.08, warm, bevel=0)
+    for k, (x0, x1) in enumerate(((-1.02, -0.47), (0.47, 1.02))):
+        box(f'StripF{k}', x0, x1, -0.968, -0.96, 0.045, 0.08, warm, bevel=0)
+    # Seat: a boxed base with a gold line, then separate puffed cushions.
+    box('BaseB', -1.03, 1.03, 0.43, 1.03, 0.09, 0.26, cream, bevel=0.015)
+    for k, (x0, x1) in enumerate(((-1.03, -0.45), (0.45, 1.03))):
+        box(f'BaseS{k}', x0, x1, -0.98, 0.43, 0.09, 0.26, cream, bevel=0.015)
+        box(f'LineF{k}', x0, x1, -0.988, -0.975, 0.255, 0.285, gold, bevel=0)
+    box('LineB', -0.45, 0.45, 0.42, 0.435, 0.255, 0.285, gold, bevel=0)
+    for k, (x0, x1) in enumerate(((-0.455, -0.44), (0.44, 0.455))):
+        box(f'LineS{k}', x0, x1, -0.98, 0.43, 0.255, 0.285, gold, bevel=0)
+    def cushion(name, x0, x1, y0, y1):
+        o = box(name, x0, x1, y0, y1, 0.28, 0.425, cream, bevel=0.05)
+        o.modifiers['Bevel'].segments = 5
+        for poly in o.data.polygons:
+            poly.use_smooth = True
+    for k, (x0, x1) in enumerate(((-0.44, -0.004), (0.004, 0.44))):
+        cushion(f'SeatB{k}', x0, x1, 0.425, 0.92)
+    for side in (-1, 1):
+        x0, x1 = sorted((side * 0.445, side * 0.92))
+        for k, (y0, y1) in enumerate(((-0.975, -0.285), (-0.278, 0.42), (0.428, 0.92))):
+            cushion(f'SeatS{side}{k}', x0, x1, y0, y1)
+    # Backs: a dark polished shell, buttoned leather inside, a gold rail on top.
+    for k, (x0, x1) in enumerate(((-1.05, -0.35), (-0.35, 0.35), (0.35, 1.05))):
+        box(f'BackRestB{k}', x0, x1, 0.925, 1.02, 0.1, 1.0, back, bevel=0)
+        box(f'BackFootB{k}', x0, x1, 0.925, 1.05, 0.0, 0.1, shell, bevel=0)
+        flutes(f'BackOutB{k}', x0, x1, 1.0, 'x', 0.1, 1.0, pad)
+        box(f'BackRailB{k}', x0, x1, 0.895, 1.06, 1.0, 1.05, gold, bevel=0.022)
+        a, b = max(x0, -0.9), min(x1, 0.9)
+        quilt(f'BackB{k}', (a, 0.93, 0.43), (1, 0), (0, -1), b - a, 0.565, back, gold, cols=2 if b - a < 0.6 else 3)
+        box(f'BackSkirtB{k}', x0, x1, 1.0, 1.062, 0.085, 0.125, gold, bevel=0)
+    for side in (-1, 1):
+        for k, (y0, y1) in enumerate(((-1.0, -0.3), (-0.3, 0.93))):
+            x0, x1 = sorted((side * 0.925, side * 1.02))
+            box(f'BackRestS{side}{k}', x0, x1, y0, y1, 0.1, 1.0, back, bevel=0)
+            f0, f1 = sorted((side * 0.925, side * 1.05))
+            box(f'BackFootS{side}{k}', f0, f1, y0, y1, 0.0, 0.1, shell, bevel=0)
+            flutes(f'BackOutS{side}{k}', y0, y1 if k == 0 else 1.04, side * 1.0, 'y', 0.1, 1.0, pad)
+            r0, r1 = sorted((side * 0.895, side * 1.06))
+            box(f'BackRailS{side}{k}', r0, r1, y0 - (0.01 if k == 0 else 0), y1, 1.0, 1.05, gold, bevel=0.022)
+            quilt(f'BackS{side}{k}', (side * 0.93, y0, 0.43), (0, 1), (-side, 0), y1 - y0, 0.565, back, gold, cols=3 if k == 0 else 5)
+            s0, s1 = sorted((side * 1.0, side * 1.062))
+            box(f'BackSkirtS{side}{k}', s0, s1, y0, y1 if k == 0 else 1.06, 0.085, 0.125, gold, bevel=0)
+        x0, x1 = sorted((side * 0.905, side * 1.055))
+        box(f'BackPost{side}', x0, x1, -1.012, -0.995, 0.0, 1.0, gold, bevel=0.004)
+    # Marble table on a gold trumpet foot.
+    cylinder('TableFoot', 0, -0.2, 0, 0.03, 0.21, gold, verts=48)
+    cone('TableFlare', 0, -0.2, 0.03, 0.16, 0.16, 0.045, gold)
+    cylinder('TableStem', 0, -0.2, 0.1, 0.5, 0.042, gold, verts=24)
+    box('TableRim', -0.335, 0.335, -0.535, 0.135, 0.5, 0.53, gold, bevel=0.008)
+    box('Table', -0.325, 0.325, -0.525, 0.125, 0.53, 0.56, marble('Marble', '#f6f2ec', '#a8977f'), bevel=0.01)
+    # Champagne in a silver bucket with ice, and three flutes.
+    cone('Bucket', 0.0, -0.17, 0.56, 0.73, 0.07, 0.098, silver)
+    torus('BucketLipTorus', 0.0, -0.17, 0.73, 0.098, 0.011, silver)
+    ice = paint('Ice', '#dff3ff', rough=0.1, coat=0.8)
+    for k, (dx, dy) in enumerate(((-0.05, 0.02), (0.045, 0.04), (0.02, -0.055), (-0.04, -0.05))):
+        box(f'IcePin{k}', dx - 0.024, dx + 0.024, dy - 0.194, dy - 0.146, 0.715, 0.76, ice, bevel=0.008)
+    green = paint('BottleGreen', '#1f6a38', rough=0.1, coat=1.0)
+    rod('Bottle', (0.0, -0.17, 0.66), (0.03, -0.15, 0.86), 0.037, green)
+    rod('BottleFoil', (0.03, -0.15, 0.85), (0.047, -0.139, 0.97), 0.019, gold)
+    fizz = paint('Fizz', '#ffd566', rough=0.1, coat=1.0, emission=srgb('#ffb52e'), emission_strength=0.35)
+    clear = paint('FluteGlass', '#f4f0e4', rough=0.08, coat=1.0)
+    for k, (x, y) in enumerate(((-0.2, -0.05), (0.2, -0.33), (-0.17, -0.38))):
+        cylinder(f'FluteFootPin{k}', x, y, 0.56, 0.568, 0.032, clear, verts=20)
+        cylinder(f'FluteStemPin{k}', x, y, 0.568, 0.62, 0.007, clear, verts=10)
+        cone(f'FluteBowlPin{k}', x, y, 0.62, 0.73, 0.014, 0.032, fizz)
+    return {'seats': [[-0.42, 0.66, 0], [0.42, 0.66, 0], [-0.7, -0.35, 90], [0.7, -0.35, 270]], 'sitLift': 0.0}
+
+
 PIECES = {
     # name: (builder, sprite name, kind)
     'woodBar': (wood_bar, 'bar_wood', 'bar'),
     'woodBooth': (wood_booth, 'dj_wood', 'booth'),
     'woodStool': (wood_stool, 'seat_woodStool', 'seat'),
     'standingTable': (standing_table, 'seat_standingTable', 'seat'),
+    'goldBooth': (gold_booth, 'seat_goldBooth', 'seat'),
     # Drafts, not in the game yet.
     'saloonBar': (saloon_bar, 'bar_saloon', 'bar'),
     'saloonBooth': (saloon_booth, 'dj_saloon', 'booth'),
@@ -481,7 +762,9 @@ def no_lines(root, *words):
             hidden.objects.link(o)
 
 
-SMALL = ('SpkRing', 'Groove', 'Pin', 'Label', 'Knob', 'Fader', 'Slot', 'Spout', 'TapStem', 'Torus')
+SMALL = ('SpkRing', 'Groove', 'Pin', 'Label', 'Knob', 'Fader', 'Slot', 'Spout', 'TapStem', 'Torus', 'Quilt', 'Flute', 'SeatB', 'SeatS')
+# Pieces lit with a room to reflect (showroom()).
+SHOWPIECES = ('goldBooth',)
 
 
 ADD_LIGHTING = iso_rig.add_lighting
@@ -508,7 +791,7 @@ def build(name, preview=None):
             no_lines(bb.ROOT, *SMALL)
             return info
         bs.SEATING[name] = made
-        iso_rig.add_lighting = light_up
+        iso_rig.add_lighting = showroom if name in SHOWPIECES else light_up
         bs.build(name, preview)
         iso_rig.add_lighting = ADD_LIGHTING
         return

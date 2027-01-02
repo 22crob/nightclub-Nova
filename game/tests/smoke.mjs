@@ -1523,7 +1523,9 @@ check('painted floor is saved, and isn\'t a dance floor', paint.saved === 'fpCon
 const seating = await page.evaluate(() => {
   const s = window.__clubNova.scene.getScene('club');
   const keys = ['woodStool', 'couch', 'table', 'barStool', 'leatherCouch', 'vipLounge', 'blackBooth', 'goldBooth'];
-  const missing = keys.filter((k) => !(k === 'table' ? s.hasAnySprite(k) : s.hasLayerSprites(k)));
+  const onePicture = ['table', 'goldBooth']; // no layers: guests sit on top and cut-outs cover them
+  const missing = keys.filter((k) => !(onePicture.includes(k) ? s.hasAnySprite(k) : s.hasLayerSprites(k)));
+  for (const f of [0, 90, 180, 270]) for (let i = 0; i < 4; i++) if (!s.textures.exists(`seat_goldBooth_occ${i}_${f}`)) missing.push(`goldBooth cut-out ${i} at ${f}`);
   const couch = s.restoreProp('couch', 0, [1, 11]);
   const p = s.patrons.find((q) => !q.leaving && !q.gone);
   if (!couch || !p) return { missing, error: !couch ? 'no couch' : 'no patron' };
