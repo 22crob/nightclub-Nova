@@ -183,7 +183,7 @@ function makeThumbs() {
     hidden.forEach((o) => o.removeFromParent());
     p.mixer.update(0.3);
     p.obj.updateMatrixWorld(true);
-    shot(k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.68);
+    shot(k, p.obj, new THREE.Vector3(0.35, 0.2, 1), 0.84);
   }
   renderer.setClearColor(0, old);
 }
