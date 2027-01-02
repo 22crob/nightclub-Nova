@@ -8,7 +8,7 @@ import { inCrate } from './stockroom.js';
 import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF, HEROES, ARMOR, BUYER } from './data.js';
 import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, storeCount, costOfSold, noRoomFor } from './state.js';
 import { forgeOf, worthOf, priceOfArmor } from './forge.js';
-import { asking, dueBack, heroOf, heroPull } from './heroes.js';
+import { asking, dueBack, heroOf, heroPull, partyOf, nameOf } from './heroes.js';
 import { DOOR, STREET_X, SMITH, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
@@ -125,7 +125,7 @@ function makeStocker(scene) {
   return p;
 }
 
-function makeSmith(scene) {
+export function makeSmith(scene) {
   const p = new Person(scene, 'Barbarian');
   p.obj.getObjectByName('Barbarian_BearHat').visible = false;
   dress(p.obj, 0.93, 1, 0.08);
@@ -219,10 +219,14 @@ export class Shop {
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
-    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0, armor: 0, search: 0 };
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, loot: 0, gear: 0, armor: 0, search: S.searched ?? 0 };
+    S.searched = 0;
     // heroes due home today, then maybe one who needs a backer
     const back = dueBack(), ask = asking();
-    this.visits = back.map((k, i) => ({ k, role: heroOf(k).trip.end, at: 8 + i * 14 + Math.random() * 5 }));
+    this.visits = back.map((lead, i) => {
+      const { end, faller } = heroOf(lead).trip, party = partyOf(lead), home = end === 'lost' && party.length > 1 ? party.filter((m) => m !== faller) : party;
+      return { k: home[0], lead, mates: home.slice(1), role: end === 'lost' && party.length > 1 ? 'grief' : end, at: 8 + i * 14 + Math.random() * 5 };
+    });
     if (ask) this.visits.push({ k: ask, role: 'ask', at: back.length ? 14 + back.length * 14 : 10 + Math.random() * 12 });
     for (const rec of S.furniture) if (rec.sale && Math.random() < BUYER) this.visits.push({ role: 'buyer', rec, at: 12 + Math.random() * 55 });
     this.visits.sort((a, b) => a.at - b.at);
@@ -280,10 +284,10 @@ export class Shop {
     s.mixer.update(dt);
   }
 
-  heroVisit({ k, role }) {
+  heroVisit({ k, role, lead = k, mates = [] }) {
     const gone = role === 'lost'; // a stranger brings the news
     const p = gone ? new Person(this.scene, KINDS.H) : makeHero(this.scene, k);
-    Object.assign(p, { hero: k, role, bag: [], wait: 0, state: 'come', pace: role === 'hurt' ? 0.55 : gone ? 0.8 : 1 });
+    Object.assign(p, { hero: k, lead, role, bag: [], wait: 0, state: 'come', pace: role === 'hurt' || role === 'grief' ? 0.55 : gone ? 0.8 : 1 });
     p.pos.set(STREET_X, 0, DOOR.z);
     p.obj.rotation.y = p.face = PI / 2;
     if (role === 'win') giveChest(p);
@@ -291,9 +295,43 @@ export class Shop {
     const at = this.nav.quietSpot(taken);
     this.people.push(p);
     p.go(this.nav, at);
+    p.mates = mates.map((m, i) => {
+      const q = makeHero(this.scene, m);
+      Object.assign(q, { hero: m, role: 'mate', bag: [], wait: 0, state: 'come', pace: p.pace });
+      q.pos.set(STREET_X - 1.3 * (i + 1), 0, DOOR.z + (i % 2 ? -0.5 : 0.5));
+      q.obj.rotation.y = q.face = PI / 2;
+      this.people.push(q);
+      q.go(this.nav, this.nav.quietSpot(taken + i + 1));
+      return q;
+    });
+  }
+
+  // Customers stop and look when a hero walks in: the more famous, the more of them.
+  notice(p) {
+    const fame = Math.max(...[p, ...p.mates].map((q) => heroOf(q.hero).wins)) + (heroOf(p.hero).armor ? 2 : 0);
+    const crowd = this.people.filter((q) => !q.hero && !q.buyer && q.pos.x > 0.3 && ['browse', 'look', 'queue', 'peek', 'sigh', 'leave'].includes(q.state))
+      .sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))
+      .slice(0, fame >= 6 ? 99 : 1 + Math.ceil(fame * 0.8));
+    const name = nameOf(p.hero), lines = p.role === 'win' ? [`${name} made it!`, 'Look at that chest!', 'They’re back!', 'Hooray!']
+      : p.role === 'hurt' || p.role === 'grief' ? ['Ouch.', 'Are you all right?', 'What happened out there?', 'Make way!']
+        : fame >= 6 ? [`It’s ${name}! THE ${name}!`, 'I’m not crying. You are.', 'Can I touch the boots?', 'They sing about you!']
+          : fame >= 3 ? [`Is that ${name}?`, 'I know that face!', 'I heard the stories.', 'Shh. Look.'] : ['Who’s that?', 'A hero? Here?', 'Good luck out there!'];
+    crowd.forEach((q, i) => {
+      q.gawk = 1.9 + Math.random() * 1.1;
+      q.hail = p;
+      if (p.role === 'win' || fame >= 6) { q.cheer = 0.2 + Math.random() * 0.5; }
+      this.on.hush(q);
+      if (i < 3) Object.assign(q, { gawk: 2 + i * 1.3, line2: lines[i % lines.length], say2: i * 1.3 }); // one after another
+    });
+    if (p.role === 'ask' && fame >= 3) this.on.famous(p);
   }
 
   tickHero(p, there) {
+    if (p.role === 'mate') {
+      if (p.state === 'come' && there) { p.state = 'stand'; p.play('Idle_B'); }
+      return;
+    }
+    if (!p.seen && p.role !== 'lost' && p.pos.x > 0.3) { p.seen = true; this.notice(p); }
     if (p.state === 'come' && there) {
       if (p.role === 'ask') {
         p.state = 'stand';
@@ -305,11 +343,11 @@ export class Shop {
       p.state = 'tell';
       p.wait = 2.6;
       if (p.role === 'win') p.play('Jump_Full_Short', { once: true });
-      if (p.role === 'hurt') p.play('Hit_A', { once: true });
+      if (p.role === 'hurt' || p.role === 'grief') p.play('Hit_A', { once: true });
       this.on.heroHome(p);
     } else if (p.state === 'tell') {
       if (p.wait < 1.2 && p.clip !== 'Idle_A') p.play('Idle_A');
-      if (p.wait <= 0) { this.leave(p); this.on.heroTale(p); }
+      if (p.wait <= 0) { this.goTogether(p); this.on.heroTale(p); }
     } else if (p.state === 'stand' && !this.open) this.sendAway(p, 'Another day, then.');
   }
 
@@ -321,9 +359,20 @@ export class Shop {
   sendAway(p, line) {
     if (p !== this.asker) return;
     this.asker = null;
+    this.on.hush(p);
     this.on.say(p, line, 3);
-    this.leave(p);
+    this.goTogether(p);
     this.on.heroGone(p);
+  }
+
+  goTogether(p) { for (const q of [p, ...p.mates]) if (this.people.includes(q)) this.leave(q); }
+
+  // Off on an adventure planned without them asking: whoever is in the shop leaves, and nobody drops by later.
+  joined(k) {
+    const p = this.people.find((q) => q.hero === k && q.role === 'ask' && q.state !== 'leave');
+    if (p === this.asker && p) this.sendAway(p, 'Wait for me!');
+    else if (p) this.leave(p);
+    if (this.visits) this.visits = this.visits.filter((v) => v.role !== 'ask' || v.k !== k);
   }
 
   arrive() {
@@ -488,6 +537,18 @@ export class Shop {
   closeDoors() { this.open = false; }
 
   tick(p, dt) {
+    if (p.gawk > 0) {
+      p.gawk -= dt;
+      p.face = Math.atan2(p.hail.pos.x - p.pos.x, p.hail.pos.z - p.pos.z);
+      const r = p.obj.rotation;
+      r.y += Math.atan2(Math.sin(p.face - r.y), Math.cos(p.face - r.y)) * Math.min(1, dt * 9);
+      if (p.line2 && (p.say2 -= dt) <= 0) { this.on.say(p, p.line2, 1.25); p.line2 = null; }
+      if (p.clip === 'Walking_A') p.play('Idle_A');
+      if (p.cheer > 0 && (p.cheer -= dt) <= 0) p.play('Jump_Full_Short', { once: true });
+      if (p.gawk <= 0) p.play('Idle_A');
+      p.mixer.update(dt);
+      return;
+    }
     const there = p.move(dt, this.people, this.nav);
     p.wait -= dt;
     if (p.buyer && p.state !== 'leave') { this.tickBuyer(p, there); p.mixer.update(dt); return; }

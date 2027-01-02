@@ -96,8 +96,8 @@ export const FURNITURE = {
   banner: { name: 'Banner', w: 1, d: 1, charm: 5, level: 2, cost: 45, tall: 3.15 },
   bigrug: { name: 'Purple rug', w: 3, d: 3, charm: 9, level: 3, cost: 110, flat: true },
   orb: { name: 'Crystal ball', w: 1, d: 1, charm: 11, level: 3, cost: 140 },
-  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 2, cost: 150, brews: true },
-  forge: { name: 'Forge', w: 3, d: 2, charm: 12, level: 3, cost: 260, tall: 3.2, forge: true },
+  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 3, cost: 150, brews: true },
+  forge: { name: 'Forge', w: 3, d: 2, charm: 12, level: 5, cost: 260, tall: 3.2, forge: true },
   hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380, tall: 3 },
   statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600, tall: 3 },
 
@@ -171,7 +171,7 @@ export const STAFF = {
   stocker: { name: 'Stocker', level: 2, hire: 140, train: [400, 1200], wage: [10, 24, 50], carry: [3, 6, 12],
     about: 'Carries goods from your stockroom to the shelves, all day and overnight.',
     skill: ['Carries 3 goods a trip.', 'Carries 6 goods a trip.', 'Carries 12 goods a trip.'] },
-  smith: { name: 'Blacksmith', level: 3, hire: 180, train: [500, 1500], wage: [12, 26, 55], days: [2, 1, 1],
+  smith: { name: 'Blacksmith', level: 5, hire: 180, train: [500, 1500], wage: [12, 26, 55], days: [2, 1, 1],
     about: 'Makes armor at your forge from what the heroes bring home.',
     skill: ['Needs two days for an armor.', 'Needs one day for an armor.', 'Makes masterwork armor in one day, worth 25% more.'] },
 };
@@ -206,22 +206,28 @@ export const NEWS_PAY = 1.3;
 
 // Heroes you can back with gear from your shelves. likes: who they are as a customer
 // (see fans above). dye: the clothes that change colour, as dress() takes it. When one is lost, the next name takes their place.
+// They join one at a time as the shop levels up.
 export const HEROES = {
-  K: { class: 'Knight', level: 2, names: ['Bram', 'Odo', 'Petra', 'Aldric', 'Wenna'], dye: [0.93, 1, 0.12] },
-  B: { class: 'Barbarian', level: 3, names: ['Torva', 'Grum', 'Hild', 'Skarn', 'Yrsa'], dye: [0.93, 1, 0.58] },
-  M: { class: 'Mage', level: 4, names: ['Mira', 'Fenwick', 'Isolde', 'Quill', 'Zephan'], dye: [0.45, 0.85, 0.5] },
+  K: { class: 'Knight', level: 5, names: ['Bram', 'Odo', 'Petra', 'Aldric', 'Wenna'], dye: [0.93, 1, 0.12] },
+  M: { class: 'Mage', level: 6, names: ['Mira', 'Fenwick', 'Isolde', 'Quill', 'Zephan'], dye: [0.45, 0.85, 0.5] },
+  B: { class: 'Barbarian', level: 7, names: ['Torva', 'Grum', 'Hild', 'Skarn', 'Yrsa'], dye: [0.93, 1, 0.58] },
 };
 export const HERO_TITLES = [[0, 'the Hopeful'], [1, 'the Brave'], [3, 'the Renowned'], [6, 'the Legendary']]; // by wins
-export const HERO = { slots: 3, perWin: 4, maxWin: 20, rest: 2, replace: 3, pull: 0.03, maxPull: 0.3, epic: 0.15, often: 0.75 };
+// One thing of each kind goes in a hero's bag.
+export const SLOTS = { weapon: { name: 'Weapon', cats: ['weapon', 'long'] }, shield: { name: 'Shield', cats: ['shield'] }, magic: { name: 'Potion or magic', cats: ['potion', 'magic'] } };
+// Teams. each: points for the company. share: how much of a teammate's own strength counts. mats: extra materials each carries.
+// grim: with friends around, failures are less often for good, and then only one falls.
+export const TEAM = { each: 6, share: 0.35, mats: 0.5, grim: 0.6 };
+export const HERO = { perWin: 4, maxWin: 20, rest: 2, replace: 3, pull: 0.03, maxPull: 0.3, epic: 0.15, often: 0.75 };
 // mats: what a winner brings home (a limp home still brings one).
 // fee: what a hero needs for maps and bribes to hunt for a blueprint there instead of materials.
 // base: chance to win with no help (percent). gold: your half. grim: how often a failure is for good.
 export const PLACES = {
-  woods: { name: 'Whispering Woods', level: 2, days: 1, base: 38, gold: [60, 110], fame: 6, grim: 0.12, likes: ['bow', 'cure', 'dagger', 'axe', 'feather', 'xbow', 'fang', 'thorn'],
+  woods: { name: 'Whispering Woods', level: 5, days: 1, base: 38, gold: [60, 110], fame: 6, grim: 0.12, likes: ['bow', 'cure', 'dagger', 'axe', 'feather', 'xbow', 'fang', 'thorn'],
     fee: 40, mats: { heartroot: [3, 5], bark: [2, 3] }, finds: ['bear', 'shrooms', 'raven'], find: 0.3, about: 'Wolves, bandits and very rude mushrooms.' },
-  crypt: { name: 'The Old Crypt', level: 3, days: 2, base: 18, gold: [180, 320], fame: 18, grim: 0.3, likes: ['ghost', 'heal', 'round', 'sword', 'book', 'crest', 'wand', 'thorn', 'ember'],
+  crypt: { name: 'The Old Crypt', level: 5, days: 2, base: 18, gold: [180, 320], fame: 18, grim: 0.3, likes: ['ghost', 'heal', 'round', 'sword', 'book', 'crest', 'wand', 'thorn', 'ember'],
     fee: 150, mats: { silk: [3, 5], eyeball: [2, 3] }, finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
-  peak: { name: 'Dragon’s Peak', level: 5, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might', 'grave', 'frost', 'storm'],
+  peak: { name: 'Dragon’s Peak', level: 6, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might', 'grave', 'frost', 'storm'],
     fee: 500, mats: { dscale: [3, 5] }, finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
   // so hard that a hero needs armor from your forge to have a fair chance
   deep: { name: 'The Burning Deep', level: 7, days: 4, base: -65, gold: [2200, 3600], fame: 130, grim: 0.5, likes: ['frost', 'storm', 'life', 'dragon', 'grave', 'hero', 'feather'],
@@ -255,9 +261,9 @@ export const TALES = {
 // worth: a fair price. help: points of chance for the hero who wears it. fans: who comes to buy.
 export const MATS = { heartroot: 'Heartroot', bark: 'Ironbark', silk: 'Ghost silk', eyeball: 'Watcher eye', dscale: 'Dragon scale', hscale: 'Hardened scale', core: 'Magma core' };
 export const ARMOR = {
-  rootbound: { name: 'Rootbound', level: 3, needs: { heartroot: 8, bark: 4 }, fee: 60, worth: 900, charm: 30, help: 12, fans: 'RH', about: 'Druid armor, grown around a living heart.', say: 'It smells like rain. I think it is growing.' },
-  watchrobe: { name: 'Watcher’s Robe', level: 4, needs: { eyeball: 6, silk: 6 }, fee: 180, worth: 2200, charm: 45, help: 18, fans: 'M', about: 'A mage’s robe with six eyes. They never blink at once.', say: 'It sees everything. Even behind me. Especially behind me.' },
-  dragonscale: { name: 'Red Dragonscale', level: 5, needs: { dscale: 10, heartroot: 4 }, fee: 450, worth: 5200, charm: 70, help: 26, fans: 'KB', about: 'A knight’s armor of overlapping scales, wings and all.', say: 'Let the dragon be afraid of ME for once.' },
+  rootbound: { name: 'Rootbound', level: 5, needs: { heartroot: 8, bark: 4 }, fee: 60, worth: 900, charm: 30, help: 12, fans: 'RH', about: 'Druid armor, grown around a living heart.', say: 'It smells like rain. I think it is growing.' },
+  watchrobe: { name: 'Watcher’s Robe', level: 5, needs: { eyeball: 6, silk: 6 }, fee: 180, worth: 2200, charm: 45, help: 18, fans: 'M', about: 'A mage’s robe with six eyes. They never blink at once.', say: 'It sees everything. Even behind me. Especially behind me.' },
+  dragonscale: { name: 'Red Dragonscale', level: 6, needs: { dscale: 10, heartroot: 4 }, fee: 450, worth: 5200, charm: 70, help: 26, fans: 'KB', about: 'A knight’s armor of overlapping scales, wings and all.', say: 'Let the dragon be afraid of ME for once.' },
   magmaheart: { name: 'Magmaheart', level: 7, needs: { hscale: 20, heartroot: 17, core: 12 }, fee: 1500, worth: 15000, charm: 120, help: 36, fans: 'KB', about: 'Black rock over living fire. Its heart still beats.', say: 'Is it supposed to be on fire? …I love it.' },
 };
 export const MASTER = 1.25, BUYER = 0.6; // what masterwork adds to the worth, and a buyer's chance a day

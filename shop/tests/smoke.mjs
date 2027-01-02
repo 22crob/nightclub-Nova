@@ -253,8 +253,8 @@ async function brewing() {
     for (const h of herbs) await page.click(`[data-k=herb${h}]`);
   };
   await page.click('[data-arg=brew]');
-  assert(await page.isDisabled('[data-k=placecauldron]'), 'the cauldron waits for level 2');
-  await get(() => { const { S } = __shop; S.fame = 20; S.gold = 400; __shop.changed(); });
+  assert(await page.isDisabled('[data-k=placecauldron]'), 'the cauldron waits for level 3');
+  await get(() => { const { S } = __shop; S.fame = 60; S.gold = 400; __shop.changed(); });
   await page.click('[data-k=placecauldron]');
   await page.click('[data-k=drop]');
   assert.equal(await get(() => __shop.S.gold), 250, 'the cauldron is paid for');
@@ -396,8 +396,8 @@ async function robot() {
         }
       };
       // brew the best sellers it has herbs for, as a player who solved the clues would
-      if (level() >= 2 && S.gold > 240 && !S.furniture.some((f) => f.type === 'cauldron')) put('cauldron');
-      if (level() >= 3 && S.gold > 500 && !S.furniture.some((f) => f.type === 'forge')) put('forge');
+      if (level() >= 3 && S.gold > 240 && !S.furniture.some((f) => f.type === 'cauldron')) put('cauldron');
+      if (level() >= 5 && S.gold > 500 && !S.furniture.some((f) => f.type === 'forge')) put('forge');
       const best = Object.entries(data.RECIPES).filter(([, r]) => r.level <= level()).sort(([a, p], [b, q]) => data.ITEMS[b].base * 3 - q.cost - (data.ITEMS[a].base * 3 - p.cost));
       for (let i = 0; i < 2 && best.length; i++) { const r = best[i % best.length][1]; if (S.gold > r.cost * 2) { ui.pot = [...r.herbs]; act.brew(); } }
       const home = S.brews;
@@ -433,7 +433,7 @@ async function robot() {
         if (ui.card) act.closetale();
         if (shop.asker) { // back them where the odds are fair, with the best gear it has
           const k = shop.asker.hero, { gearFor, odds } = __shop.heroes;
-          const go = Object.keys(data.PLACES).reverse().filter((q) => data.PLACES[q].level <= level()).map((q) => [q, gearFor(k, q).slice(0, 3)]).find(([q, g]) => g.length && odds(k, q, g) >= 60);
+          const go = Object.keys(data.PLACES).reverse().filter((q) => data.PLACES[q].level <= level()).map((q) => [q, Object.values(gearFor(k, q).reduce((o, id) => ({ [__shop.heroes.slotOf(id)]: id, ...o }), {}))]).find(([q, g]) => g.length && odds(k, q, g) >= 60);
           if (go) { act.meet(); act.where(go[0]); const pl = __shop.heroes.plansAt(go[0]).find((id) => __shop.heroes.canSeek(id, go[0])); if (pl && S.gold > data.PLACES[go[0]].fee * 4 && S.day % 2) act.seek(pl); go[1].forEach(act.pack); act.sendhero(); } else act.nothero();
         }
  if (ui.phase === 'closing') late += 0.08; }
@@ -552,7 +552,7 @@ async function heroes() {
   const get = (f, a) => page.evaluate(f, a);
   await get(() => {
     const { S, act } = __shop;
-    Object.assign(S, { fame: 900, gold: 9000, room: 1, music: false });
+    Object.assign(S, { fame: 450, gold: 9000, room: 1, music: false });
     __shop.changed();
     for (const k of ['rack', 'shields', 'rug', 'plant']) if (__shop.data.FURNITURE[k]) { act.place(k); if (__shop.hold.problem) act.cancel(); else act.drop(); }
     for (const id of ['heal', 'cure', 'dagger', 'sword', 'axe', 'round', 'greataxe']) act.buy(id, 3);
@@ -565,7 +565,7 @@ async function heroes() {
   await snap('hero_asks', 0.2);
   await page.click('#call');
   assert(await page.isDisabled('[data-k=sendhero]'), 'no gear, no adventure');
-  const picks = await page.$$eval('.gear .card', (a) => a.slice(0, 2).map((b) => b.dataset.arg));
+  const picks = await page.$$eval('.gear', (a) => a.slice(0, 2).map((g) => g.querySelector('.card').dataset.arg));
   const before = await get((ids) => ids.map((id) => __shop.S.furniture.flatMap((f) => f.items ?? []).filter((x) => x === id).length), picks);
   for (const id of picks) await page.click(`[data-k=pack${id}]`);
   await snap('hero_card');
@@ -627,6 +627,7 @@ async function heroes() {
   // nobody answers: the hero leaves when the doors close, and the day still ends
   const ignored = await get(() => {
     const { S, act, step, ui, shop } = __shop;
+    __shop.heroes.heroOf('K').rest = 0;
     S.heroAsked = 0; act.buy('heal', 5); act.close(); act.open();
     let seen = false;
     for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) { seen ||= !!shop.asker; step(0.05); }
@@ -803,7 +804,7 @@ async function magma() {
     act.room();
     const early = heroes.sendOff('K', 'deep', ['hero']);
     S.fame = 1900;
-    const gear = ['frost', 'hero', 'life'], bare = heroes.odds('K', 'deep', gear), h = heroes.heroOf('K');
+    const gear = ['frost', 'dragon', 'life'], bare = heroes.odds('K', 'deep', gear), h = heroes.heroOf('K');
     h.armor = { id: 'dragonscale', fine: false }; const worn = heroes.odds('K', 'deep', gear);
     h.wins = 5; const famous = heroes.odds('K', 'deep', gear);
     act.buy('heal', 8); act.close(); act.open();
@@ -816,7 +817,7 @@ async function magma() {
   const won = await get(() => {
     const { S, act, step, ui, heroes } = __shop;
     act.closetale();
-    if (!heroes.sendOff('K', 'deep', ['frost', 'hero', 'life'])) throw new Error('not sent');
+    if (!heroes.sendOff('K', 'deep', ['frost', 'dragon', 'life'])) throw new Error('not sent');
     const was = { ...S.mats }; Object.assign(heroes.heroOf('K').trip, { end: 'win', back: S.day });
     for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
     act.buy('heal', 5); act.close(); act.open();
@@ -919,7 +920,103 @@ async function worn() {
   await browser.close();
 }
 
-const all = { worn, magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
+// Teams, one thing of each kind in a bag, and a shop that notices who walks in.
+async function team() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  const start = await get(() => {
+    const { S, act, shop, step, heroes, data } = __shop;
+    Object.assign(S, { fame: 1900, gold: 20000, room: 2, music: false, stockroom: 3, store: { dagger: 3, sword: 3, bow: 2, round: 3, crest: 2, heal: 4, book: 2 } });
+    __shop.changed(); act.close();
+    const no = { twoBlades: heroes.sendOff('K', 'woods', ['dagger', 'sword']), bowToo: heroes.sendOff('K', 'woods', ['sword', 'bow']), potionAndBook: heroes.sendOff('K', 'woods', ['heal', 'book']),
+      early: data.HEROES.K.level === 5 && data.HEROES.M.level > 5 && data.HEROES.B.level > data.HEROES.M.level ? false : 'levels', tooMany: heroes.sendOff('K', 'woods', ['bow'], null, { B: ['bow'], M: ['bow'] }), self: heroes.sendOff('K', 'woods', ['bow'], null, { K: [] }) };
+    const solo = heroes.odds('K', 'peak', ['sword', 'round', 'heal']), duo = heroes.odds('K', 'peak', ['sword', 'round', 'heal'], { B: ['sword', 'round', 'heal'] });
+    act.buy('heal', 5); act.open();
+    shop.visits = [{ k: 'M', role: 'ask', at: 0.1 }];
+    for (let i = 0; i < 700 && !shop.asker; i++) step(0.05);
+    act.tab('heroes');
+    return { no, solo, duo, asker: shop.asker?.hero };
+  });
+  assert(Object.values(start.no).every((v) => v === false), 'one of each kind, and only what you own: ' + JSON.stringify(start.no));
+  assert(start.duo >= Math.max(start.solo, 3) + 5, 'a partner helps: ' + JSON.stringify(start));
+  assert.equal(start.asker, 'M');
+  await snap('team_panel', 0.2);
+  await page.click('[data-k=planK]');
+  await page.click('[data-k=packdagger]');
+  await page.click('[data-k=packsword]');
+  assert.deepEqual(await get(() => __shop.ui.card.gear), ['sword'], 'a new blade takes the old one’s place');
+  await page.click('[data-k=packround]');
+  await page.click('[data-k=packheal]');
+  await page.click('[data-k=mateB]');
+  await page.click('[data-k=packbow]');
+  await page.click('[data-k=mateM]'); // the third one joins too, though they were asking for themselves
+  await page.click('[data-k=packbook]');
+  await snap('team_card');
+  await page.setViewportSize({ width: 390, height: 800 });
+  assert.deepEqual(await get(() => { const e = document.querySelector('#taleCard'), R = e.getBoundingClientRect().right; return e.scrollWidth <= e.clientWidth + 1 ? '' : [...e.querySelectorAll('*')].filter((x) => x.getBoundingClientRect().right > R - 8).map((x) => x.className + ' ' + x.textContent.slice(0, 30)).slice(0, 6).join(' | '); }), '', 'fits a phone');
+  await get(() => { document.querySelector('[data-k=mateM]').scrollIntoView({ block: 'center' }); });
+  await snap('team_phone');
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.click('[data-k=sendhero]');
+  const off = await get(() => { const { S, shop, step } = __shop, out = { trips: ['K', 'B', 'M'].map((k) => S.heroes[k].trip?.place), team: S.heroes.K.trip.team, asking: +!!shop.asker, bow: S.store.bow };
+    for (let i = 0; i < 500 && shop.people.some((p) => p.hero); i++) step(0.05); return { ...out, still: shop.people.filter((p) => p.hero).length }; });
+  assert(off.trips.every((t) => t === 'woods') && off.team.sort().join() === 'B,M' && !off.asking && !off.still, 'all three leave: ' + JSON.stringify(off));
+  await page.reload();
+  await ready(page);
+  // home together: a win pays once and carries more; a loss costs one of them
+  for (const end of ['win', 'lost']) {
+    const out = await get((end) => {
+      const { S, act, step, shop, ui, heroes } = __shop, H = heroes.heroOf;
+      for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+      if (end === 'lost') { for (const k of ['K', 'B', 'M']) { H(k).rest = 0; H(k).wins = 7; } S.store = { sword: 2, heal: 2, round: 2 }; if (!heroes.sendOff('K', 'woods', ['sword'], null, { B: ['sword'] })) throw new Error('not sent'); }
+      Object.assign(H('K').trip, { end, faller: 'B' }); for (const k of ['K', 'B', 'M']) if (H(k).trip) H(k).trip.back = S.day;
+      const wins = ['K', 'B', 'M'].map((k) => H(k).wins), n = H('B').n; let roots = S.mats.heartroot ?? 0;
+      act.close(); act.buy('heal', 6); act.open(); shop.visits = shop.visits.filter((v) => v.role !== 'ask');
+      for (let i = 0; i < 1800 && S.tales[0]?.day !== S.day; i++) step(0.05);
+      return { tale: S.tales[0], wins, now: ['K', 'B', 'M'].map((k) => H(k).wins), roots: (S.mats.heartroot ?? 0) - roots, trips: ['K', 'B', 'M'].filter((k) => H(k).trip).length, fell: H('B').n - n, rest: H('K').rest - S.day, here: shop.people.filter((p) => p.hero).length };
+    }, end);
+    assert(out.tale?.end === end && !out.trips, JSON.stringify(out));
+    if (end === 'win') assert(out.here === 3 && out.roots >= 6 && out.now.every((w, i) => w === out.wins[i] + 1), 'everyone wins: ' + JSON.stringify(out));
+    else assert(out.here === 1 && out.fell === 1 && out.rest === 2 && out.now[0] === 7, 'one falls: ' + JSON.stringify(out));
+    await get(() => { for (let i = 0; i < 90 && !__shop.ui.card; i++) __shop.step(0.05); });
+    await snap(`team_${end}`);
+    await page.click('[data-k=closetale]');
+  }
+  // a legend turns every head, a newcomer only a few, and then everybody gets on with their day
+  const heads = await get(() => {
+    const { S, act, step, shop, ui, heroes } = __shop, out = {};
+    for (const [name, wins] of [['new', 0], ['legend', 8]]) {
+      for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+      for (const k of ['K', 'B', 'M']) Object.assign(heroes.heroOf(k), { trip: null, rest: 99 });
+      Object.assign(heroes.heroOf('K'), { wins, rest: 0, armor: null });
+      act.close(); act.buy('heal', 10); act.open(); shop.visits = [];
+      for (let i = 0; i < 6; i++) { // a full shop, busy looking round
+        shop.arrive();
+        const p = shop.people.at(-1);
+        Object.assign(p, { state: 'sigh', wait: 20, path: [], spot: null, goalFace: 0 });
+        p.pos.set(2.4 + (i % 3) * 1.5, 0, 4 + Math.floor(i / 3) * 1.5);
+      }
+      shop.next = 99;
+      const crowd = 6;
+      shop.heroVisit({ k: 'K', role: 'ask' });
+      const hero = shop.people.at(-1);
+      for (let i = 0; i < 400 && !hero.seen; i++) step(0.05);
+      out[name] = { crowd, stare: shop.people.filter((p) => p.gawk > 0).length };
+      for (let i = 0; i < 12; i++) step(0.05);
+      if (wins) break;
+      for (let i = 0; i < 80; i++) step(0.05);
+      out[name].after = shop.people.filter((p) => p.gawk > 0).length;
+    }
+    return out;
+  });
+  await snap('team_legend', 0.2);
+  assert(heads.new.stare === 1 && heads.new.after === 0 && heads.legend.stare === 6, 'heads turn: ' + JSON.stringify(heads));
+  const over = await get(() => { const { ui, step, act } = __shop; for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) step(0.05); return ui.phase; });
+  assert.equal(over, 'report', 'the day still ends');
+  await browser.close();
+}
+
+const all = { team, worn, magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));

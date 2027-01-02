@@ -198,3 +198,7 @@ body:not([data-phase=prep]) #dock [data-arg=build] { display: none; }
 .kinds i { position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; background: #d8483c; transform: rotate(45deg); }
 .kinds + h3 { margin-top: 10px; }
 @media (max-width: 1000px) { .kinds { margin: 6px -11px 0; padding: 6px 11px; top: -2px; } .kinds img { width: 30px; height: 30px; } }
+/* teams, and one thing of each kind in a hero's bag */
+.place.mate { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; } .place.mate img { width: 52px; height: 58px; object-fit: contain; } .place.mate > span { display: grid; }
+#taleCard h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 6px; font-size: 17px; } #taleCard h4 span { color: var(--gold); font-weight: normal; font-size: 15px; }
+.told > img:not(:only-of-type) { width: 104px; height: 120px; }
