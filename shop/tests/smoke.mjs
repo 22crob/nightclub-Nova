@@ -175,6 +175,40 @@ async function staff() {
   await snap('staff_open', 0.5);
   await page.click('[data-arg=staff]');
   await snap('staff_panel');
+  // shelves stay full while there are spares; with none, the stocker says so
+  const shelves = await page.evaluate(() => {
+    const { S, act, shop, step, ui } = __shop, said = [], say = shop.on.say;
+    shop.on.say = (p, t, l) => { if (p === shop.stocker) said.push(t); say(p, t, l); };
+    const auto = S.auto; S.auto = false;
+    const day = (spares) => {
+      for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) step(0.05);
+      act.nextDay();
+      S.gold = 3000; S.store = {};
+      for (const f of S.furniture) if (f.items) f.items.fill(f.type === 'shelf' ? 'heal' : null);
+      if (spares) act.spares();
+      const had = S.store.heal ?? 0;
+      act.close(); act.open();
+      let worst = 0, gone = 0;
+      const shelf = S.furniture.filter((f) => f.type === 'shelf');
+      for (let i = 0; i < 1700; i++) {
+        // one bottle sells every 6 seconds
+        if (i % 120 === 60) { const f = shelf.find((q) => q.items.some(Boolean)); if (f) { f.items[f.items.findIndex(Boolean)] = null; gone++; } }
+        step(0.05);
+        if (S.store.heal) worst = Math.max(worst, shelf.reduce((n, f) => n + f.items.filter((x) => !x).length, 0));
+      }
+      return { had, worst, gone, left: S.store.heal ?? 0 };
+    };
+    const a = day(true), quiet = said.length === 0 || a.left === 0;
+    said.length = 0;
+    const b = day(false);
+    act.tab('stock');
+    S.auto = auto; shop.on.say = say;
+    return { a, quiet, b, said };
+  });
+  await snap('store_empty');
+  await page.evaluate(() => __shop.act.close());
+  assert(shelves.a.had === 5 && shelves.a.left === 0 && shelves.a.worst <= 4, 'shelves get refilled as they sell: ' + JSON.stringify(shelves));
+  assert(shelves.quiet && shelves.said.includes('The stockroom is empty!'), 'the stocker speaks up when there is nothing to bring: ' + JSON.stringify(shelves));
   await page.click('[data-arg=stock]');
   await snap('store_panel');
   await page.click('[data-k=buyheal5]');

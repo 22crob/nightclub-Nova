@@ -1,6 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
 import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone } from './state.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone, sparesList } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -50,8 +50,10 @@ function stockPanel() {
     }).join('');
   }).join('');
   const again = restockList(), cost = again.reduce((n, [id, k]) => n + k * ITEMS[id].cost, 0);
-  const holds = back && STOCKROOM[back - 1].holds, waiting = displays().some(gaps);
+  const holds = back && STOCKROOM[back - 1].holds, waiting = displays().some(gaps), spares = back ? sparesList() : {};
   const room = back ? `<div class="store"><div class="line"><b>Stockroom</b><span>${storeCount()}/${holds} goods</span></div><div class="bar"><i style="width:${Math.min(100, (storeCount() / holds) * 100)}%"></i></div>
+    ${spares.cost ? btn('spares', `Buy spares for the back for ${coin}${fmt(spares.cost)}`, { cls: 'wide' }) : ''}
+    ${!storeCount() ? `<p class="warn">The stockroom is empty${S.staff.stocker ? ', so your stocker has nothing to put out' : ''}.</p>` : ''}
     ${waiting && !S.staff.stocker ? btn('putout', 'Put goods out on the shelves', { cls: 'wide' }) : ''}</div>` : '';
   return room + (again.length ? btn('again', `${back ? 'Buy again' : 'Restock'} what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.${back ? ' What doesn’t fit on a shelf goes in the stockroom.' : ' A stockroom, under Grow, lets you buy in bulk.'}</p>`;
 }

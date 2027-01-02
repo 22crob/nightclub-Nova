@@ -12,7 +12,7 @@ import { Nav, whyNot, findDoor, hangSpot, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
 import { makeHerb } from './herbs.js';
 import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm } from './state.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm, buySpares } from './state.js';
 import { ui, render, hud, nearText, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -227,6 +227,11 @@ const shop = new Shop(scene, {
   say,
   hush: (p) => tags.filter((x) => x.p === p && x.cls === 'bubble').forEach(drop),
   stock: (rec) => { syncGoods(pieces.get(rec), rec); shell.stock?.sync(S.store); if (ui.tab === 'stock') render(); },
+  stuck(why) {
+    toast({ empty: 'Your stocker has nothing to put out. Buy spares for the stockroom on the Stock page.',
+      kinds: 'The stockroom has nothing for your empty shelves. Buy more on the Stock page.',
+      blocked: 'Your stocker can’t reach the stockroom. Move whatever blocks its door.' }[why]);
+  },
   sale(p, total) { tag(p, 'coin', `+${total}`, 1.8); chime(); hud(shop.time); if (ui.tab) render(); },
   dayOver(log) {
     const r = closeDay(log);
@@ -448,6 +453,7 @@ const act = {
   cat(a) { ui.buildCat = a; render(); },
   // while you're open, deliveries go to the back and the stocker brings them out
   buy(id, n) { if (buyStock(id, +n, ui.phase !== 'prep' && !!S.staff.stocker)) { syncAll(); save(); render(); } },
+  spares() { buySpares(); syncAll(); save(); render(); },
   putout() { putOut(); syncAll(); save(); render(); },
   backroom() {
     const r = STOCKROOM[S.stockroom];

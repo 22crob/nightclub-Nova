@@ -5,7 +5,7 @@ import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
 import { inCrate } from './stockroom.js';
 import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF } from './data.js';
-import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, costOfSold, noRoomFor } from './state.js';
+import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, storeCount, costOfSold, noRoomFor } from './state.js';
 import { DOOR, STREET_X, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
@@ -60,7 +60,7 @@ class Person {
 
   move(dt, others, nav) {
     if (this.path.length) {
-      const t = this.path[0], dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz), step = WALK * dt;
+      const t = this.path[0], dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz), step = WALK * (this.pace ?? 1) * dt;
       if (d <= step) {
         this.pos.x = t.x; this.pos.z = t.z;
         this.path.shift();
@@ -110,6 +110,7 @@ function makeStocker(scene) {
   const b = new Bucket();
   b.box(0.8, 0.5, 0.55, 0xb67a48, 0, 0, 0);
   for (const x of [-0.3, 0.3]) b.box(0.1, 0.54, 0.6, 0x8a5233, x, 0, 0);
+  p.pace = 1.4;
   p.crate = new THREE.Group();
   b.build(p.crate);
   p.crate.position.set(0, 0.85, 0.62);
@@ -119,7 +120,7 @@ function makeStocker(scene) {
 }
 
 export class Shop {
-  // on: say, hush, pop, sale, stock, dayOver
+  // on: say, hush, pop, sale, stock, stuck, dayOver
   constructor(scene, on) {
     Object.assign(this, { scene, on, people: [], open: false, time: 0 });
     this.keeper = new Person(scene, 'Ranger');
@@ -160,6 +161,7 @@ export class Shop {
 
   openDoors() {
     this.open = true;
+    if (this.stocker) this.stocker.sayAt = 0;
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
@@ -238,6 +240,19 @@ export class Shop {
   freeTill() { return this.nav.serve.findIndex((_, i) => !this.people.some((p) => p.till === i && (p.state === 'step' || p.state === 'pay'))); }
   clerk(i) { return i === 1 && this.cashier ? this.cashier : this.keeper; }
 
+  // The display with the most gaps that something in the back can fill.
+  needy() { return displays().filter((d) => gaps(d) && this.nav.stands.get(d)?.length).sort((a, b) => gaps(b) - gaps(a))[0]; }
+
+  // Shelves are running low and there is nothing to bring: say so now and then.
+  stuck(s) {
+    const empty = displays().reduce((n, d) => n + d.items.filter((i) => !i).length, 0);
+    if (!this.open || empty < 3 || this.time < (s.sayAt ?? 0)) return;
+    const why = !this.rack ? 'blocked' : storeCount() ? 'kinds' : 'empty';
+    this.on.say(s, { blocked: 'I can’t get into the stockroom!', kinds: 'Nothing in the back for these shelves!', empty: 'The stockroom is empty!' }[why], 4);
+    if (!s.sayAt) this.on.stuck(why);
+    s.sayAt = this.time + 18;
+  }
+
   // The stocker's round: wait in the stockroom, load a crate at the rack, carry it to the emptiest display.
   stock(dt) {
     const s = this.stocker;
@@ -245,18 +260,22 @@ export class Shop {
     const there = s.move(dt, this.people, this.nav);
     s.wait = (s.wait ?? 0) - dt;
     if (!s.job && s.wait <= 0) {
-      const f = displays().filter((d) => gaps(d) && this.nav.stands.get(d)?.length).sort((a, b) => gaps(b) - gaps(a))[0];
+      const f = this.needy();
       if (f && this.open && this.rack) {
         s.job = f;
         s.step = 'fetch';
         s.go(this.nav, this.rack);
-      } else s.wait = 1;
+      } else {
+        s.wait = 0.5;
+        if (!f || !this.rack) this.stuck(s);
+      }
     } else if (s.step === 'fetch' && there) {
       s.step = 'pack';
       s.wait = 0.9;
       s.play('PickUp', { once: true });
     } else if (s.step === 'pack' && s.wait <= 0) {
       s.crate.visible = true;
+      s.left = STAFF.stocker.carry[S.staff.stocker - 1];
       s.load?.removeFromParent();
       const id = nextFor(s.job, s.job.items.indexOf(null));
       if (id) { s.load = inCrate(id); s.load.position.y = -0.2; s.crate.add(s.load); }
@@ -268,16 +287,21 @@ export class Shop {
       s.wait = 0.9;
       s.play('Interact', { once: true });
     } else if (s.step === 'fill' && s.wait <= 0) {
-      const count = putOut([s.job], STAFF.stocker.carry[S.staff.stocker - 1]);
+      const count = putOut([s.job], s.left);
       if (this.log) this.log.restocked += count;
       if (count) this.on.stock(s.job);
+      s.left -= count;
+      // on to the next gap with what is left in the crate, else back for more
+      const next = this.needy();
+      if (next && count && s.left > 0) {
+        s.job = next;
+        s.step = 'carry';
+        s.go(this.nav, this.nav.stands.get(next)[0]);
+        return;
+      }
       s.crate.visible = false;
-      s.step = 'back';
-      s.go(this.nav, this.home);
-    } else if (s.step === 'back' && there) {
-      s.step = null;
-      s.job = null;
-      s.wait = 0.4;
+      s.step = s.job = null;
+      if (!next) s.go(this.nav, this.home);
     }
     s.mixer.update(dt);
   }

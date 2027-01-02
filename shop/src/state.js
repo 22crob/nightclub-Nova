@@ -1,5 +1,5 @@
 // The saved game and the money rules. No drawing in here.
-import { SETS, STOCKROOM, RECIPES, HERBS, BATCH, BREWS, STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
+import { SPARES, SETS, STOCKROOM, RECIPES, HERBS, BATCH, BREWS, STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
 import { slotsOf } from './furniture.js';
 
 const KEY = 'magicShopSave_v1';
@@ -99,6 +99,25 @@ export function putOut(list = displays(), n = Infinity) {
     count++;
   });
   return count;
+}
+
+// Spares to buy so the back holds SPARES of everything you have out or sold yesterday,
+// as far as there is space, and gold beyond today's rent and wages.
+export function sparesList() {
+  const kinds = Object.keys(ITEMS).filter((id) => !ITEMS[id].secret && unlocked(ITEMS[id]) && !S.noRefill[id] && (stockOf(id) || S.lastSold?.[id]));
+  const list = {};
+  let space = storeSpace(), gold = S.gold - room().rent - wages(), cost = 0;
+  for (let n = 1; n <= SPARES; n++) for (const id of kinds) {
+    if ((S.store[id] ?? 0) >= n || !space || gold < ITEMS[id].cost) continue;
+    list[id] = (list[id] ?? 0) + 1;
+    space--; gold -= ITEMS[id].cost; cost += ITEMS[id].cost;
+  }
+  return { list, cost };
+}
+export function buySpares() {
+  const { list, cost } = sparesList();
+  for (const [id, n] of Object.entries(list)) S.store[id] = (S.store[id] ?? 0) + n;
+  S.gold -= cost;
 }
 
 export function addStock(id) {

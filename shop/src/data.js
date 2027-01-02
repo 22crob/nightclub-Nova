@@ -160,6 +160,7 @@ export const STAFF = {
     about: 'Carries goods from your stockroom to the shelves, all day and overnight.',
     skill: ['Carries 3 goods a trip.', 'Carries 6 goods a trip.', 'Carries 12 goods a trip.'] },
 };
+export const SPARES = 5; // how many of each thing one tap keeps in the back
 export const AUTO_WAIT = 10; // seconds the report stays up when the shop runs itself
 
 // Fame needed for each level; level 8 is the royal shop.
