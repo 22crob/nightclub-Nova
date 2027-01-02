@@ -131,9 +131,15 @@ async function staff() {
   const r = await page.evaluate(() => {
     const { S, act, shop, step, runItself, ui } = __shop, out = {};
     S.fame = 200; S.gold = 3000; S.room = 1; S.till = 0;
+    act.hire('stocker');
+    out.noRoom = S.staff.stocker; // nowhere to carry from yet
+    act.backroom();
     act.buy('heal', 6); act.buy('mana', 6);
+    act.buy('heal', 20);
+    out.back = S.store.heal;
     act.hire('stocker');
     act.hire('cashier');
+    const gold = S.gold, all = () => Object.values(S.store).reduce((a, b) => a + b, 0) + S.furniture.flatMap((f) => f.items ?? []).filter(Boolean).length, had = all();
     out.serve = shop.nav.serve.length;
     act.auto();
     act.close();
@@ -144,16 +150,23 @@ async function staff() {
       const busy = shop.people.filter((p) => p.state === 'pay').map((p) => p.till);
       if (new Set(busy).size === 2) out.both = true;
       if (shop.stocker.crate.visible) out.carried = true;
+      if (shop.stocker.pos.x > __shop.room().w + 1) out.inBack = true;
+      if (ui.phase !== 'report') out.goldOk = S.gold - gold === (shop.log?.revenue ?? 0);
       if (!out.shot && out.both && out.carried && shop.stocker.step === 'carry' && busy.length) { out.shot = true; }
     }
-    out.restocked = +(/put out (\d+)/.exec(document.querySelector('#reportCard').textContent)?.[1] ?? 0);
+    out.restocked = +(/carried out (\d+)/.exec(document.querySelector('#reportCard').textContent)?.[1] ?? 0);
     out.wages = /Wages/.test(document.querySelector('#reportCard').textContent);
+    out.lost = had - all() - Object.values(S.lastSold).reduce((a, b) => a + b, 0);
     for (let i = 0; i < 400 && ui.phase !== 'open'; i++) { step(0.05); runItself(0.05); }
     out.again = ui.phase;
     out.day = S.day;
     return out;
   });
   console.log('staff', r);
+  assert.equal(r.noRoom, 0, 'a stocker needs a stockroom');
+  assert.equal(r.back, 20, 'bulk goods go in the stockroom');
+  assert(r.inBack && r.goldOk, 'the stocker carries from the back and never spends gold');
+  assert.equal(r.lost, 0, 'no goods appear or vanish');
   assert.equal(r.serve, 2, 'two serving spots');
   assert.equal(r.opened, 'open', 'the staff open the shop');
   assert(r.carried && r.restocked > 0 && r.wages, 'the stocker restocks and wages are paid');
@@ -162,10 +175,27 @@ async function staff() {
   await snap('staff_open', 0.5);
   await page.click('[data-arg=staff]');
   await snap('staff_panel');
+  await page.click('[data-arg=stock]');
+  await snap('store_panel');
+  await page.click('[data-k=buyheal5]');
+  await page.evaluate(() => { const { S, act, ui, step } = __shop; for (let i = 0; i < 6000 && ui.phase !== 'report'; i++) step(0.05); act.nextDay(); S.auto = false; S.gold = 5000; act.close(); });
+  const blocked = await page.evaluate(() => { const { whyNot, room, S } = __shop, r = room(); return whyNot(r, S.furniture, { type: 'chest', x: r.w - 0.5, z: S.storeDoor, rot: 0 }); });
+  assert.equal(blocked, 'Keep the stockroom door clear');
+  await page.evaluate(() => { const { act } = __shop; for (const id of ['heal', 'mana', 'sword', 'round', 'wand', 'cure', 'dagger', 'book']) act.buy(id, 12); act.backroom(); act.buy('axe', 20); act.room(); });
+  await snap('store_big', 0);
+  // a shop saved before stockrooms, with a stocker and bottles in the cellar
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.magicShopSave_v1);
+    delete d.stockroom; delete d.storeDoor; d.store = undefined; d.cellar = { heal: 2 };
+    localStorage.magicShopSave_v1 = JSON.stringify(d);
+  });
+  await page.reload();
+  await ready(page);
+  assert.deepEqual(await page.evaluate(() => [__shop.S.stockroom, __shop.S.store.heal]), [1, 2], 'older shops get a stockroom and keep their bottles');
   await browser.close();
 }
 
-// Buy a cauldron, follow the clues, and brew. Extra bottles wait in the cellar.
+// Buy a cauldron, follow the clues, and brew. Extra bottles wait in the back.
 async function brewing() {
   const { browser, page, snap } = await open();
   const get = (f, a) => page.evaluate(f, a);
@@ -200,10 +230,10 @@ async function brewing() {
   await get(() => { document.querySelector('#panelBody').scrollTop = 560; });
   await snap('brew_book', 0);
 
-  // with a full shelf the next batch goes to the cellar, and comes up as bottles sell
+  // with a full shelf the next batch goes to the back, and comes up as bottles sell
   await get(() => { __shop.S.gold = 300; __shop.act.buy('heal', 9); });
   await page.click('[data-k=recipelove]');
-  const full = await get(() => ({ cellar: __shop.S.cellar.love, left: __shop.brewsLeft(), gold: __shop.S.gold }));
+  const full = await get(() => ({ cellar: __shop.S.store.love, left: __shop.brewsLeft(), gold: __shop.S.gold }));
   assert.deepEqual(full, { cellar: 3, left: 0, gold: 300 - 72 - 13 });
   assert(await page.isDisabled('[data-k=recipelove]'), 'two batches a day');
   await page.click('[data-arg=stock]');
@@ -211,7 +241,7 @@ async function brewing() {
 
   await page.reload();
   await ready(page);
-  assert.equal(await get(() => __shop.S.cellar.love), 3, 'the cellar is saved');
+  assert.equal(await get(() => __shop.S.store.love), 3, 'bottles in the back are saved');
   const day = await get(() => {
     const { act, step, ui, S, shop } = __shop;
     act.open();
@@ -219,10 +249,10 @@ async function brewing() {
     for (let i = 0; i < 5000 && ui.phase !== 'report'; i++) step(0.05);
     const sold = { ...log.sold }, n = Object.values(sold).reduce((a, b) => a + b, 0);
     act.nextDay();
-    return { sold, n, cost: log.cost, cellar: S.cellar.love ?? 0, left: __shop.brewsLeft(), brewed: S.brewed.love };
+    return { sold, n, cost: log.cost, cellar: S.store.love ?? 0, left: __shop.brewsLeft(), brewed: S.brewed.love };
   });
   console.log('brewing day', day);
-  assert.equal(day.cellar, Math.max(0, 3 - day.n), 'the cellar refills the shelf in the morning');
+  assert.equal(day.cellar, Math.max(0, 3 - day.n), 'spare bottles fill the shelf in the morning');
   assert.equal(day.brewed, 6 - (day.sold.love ?? 0));
   assert.equal(day.cost, (day.sold.love ?? 0) * 4 + (day.sold.heal ?? 0) * 8, 'home-made bottles are booked at herb cost');
   assert.equal(day.left, 2, 'the cauldron is rested');
@@ -310,7 +340,10 @@ async function robot() {
       if (S.staff.stocker) for (const id of Object.keys(data.ITEMS)) S.noRefill[id] = data.ITEMS[id].level < level() - 3;
       const fill = () => {
         const ids = Object.keys(data.ITEMS).filter((i) => data.ITEMS[i].level <= level()).reverse();
-        for (let r = 0; r < 14; r++) for (const i of ids) if (S.gold > data.ITEMS[i].cost + 5) act.buy(i, 1);
+        for (let r = 0; r < 14; r++) for (const i of ids) {
+          const it = data.ITEMS[i], spare = S.stockroom && (S.store[i] ?? 0) < 5 && S.gold > it.cost * 5 + 200;
+          if (S.gold > it.cost + 5 && (__shop.freeSlots(it.cat) || spare)) act.buy(i, 1);
+        }
       };
       // brew the best sellers it has herbs for, as a player who solved the clues would
       if (level() >= 2 && S.gold > 240 && !S.furniture.some((f) => f.type === 'cauldron')) put('cauldron');
@@ -322,6 +355,8 @@ async function robot() {
       const buys = Object.entries(data.FURNITURE).filter(([, f]) => !f.fixed && f.level <= level());
       for (const [k, f] of buys) if (f.cat && !cats.includes(f.cat) && S.gold > f.cost * 1.6 && put(k)) { fill(); }
       for (const [k, f] of buys) if (f.charm && S.gold > f.cost * 3 && S.furniture.filter((q) => q.type === k).length < 1) put(k);
+      const sr = data.STOCKROOM[S.stockroom];
+      if (sr && S.gold > sr.cost * 1.8) { act.backroom(); fill(); }
       for (const k of ['stocker', 'cashier']) { const at = S.staff[k], c = at ? data.STAFF[k].train[at - 1] : data.STAFF[k].hire; if (at < 3 && S.gold > c * 2) act.hire(k); }
       if (data.ROOMS[S.room + 1] && S.gold > data.ROOMS[S.room + 1].cost * 1.3) act.room();
       if (S.till < 3 && S.gold > data.TILL.costs[S.till] * 1.5) act.till();
@@ -332,7 +367,7 @@ async function robot() {
       const log = shop.log;
       let late = 0;
       for (let i = 0; i < 3000 && ui.phase !== 'report'; i++) { step(0.08); if (ui.phase === 'closing') late += 0.08; }
-      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, late: Math.round(late) };
+      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late) };
       act.nextDay();
       return out;
     }));

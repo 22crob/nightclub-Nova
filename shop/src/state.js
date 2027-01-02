@@ -1,5 +1,5 @@
 // The saved game and the money rules. No drawing in here.
-import { RECIPES, HERBS, BATCH, BREWS, STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
+import { STOCKROOM, RECIPES, HERBS, BATCH, BREWS, STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
 import { slotsOf } from './furniture.js';
 
 const KEY = 'magicShopSave_v1';
@@ -8,8 +8,10 @@ const fresh = () => ({
   ownedPaint: ['plaster', 'oak'], prices: {}, news: -1, history: [], nextId: 3,
   staff: { cashier: 0, stocker: 0 }, noRefill: {}, auto: false,
   // brewing: recipes you know, mixes that failed, batches made today, home-made bottles
-  // not yet sold, and bottles waiting in the cellar for room on a shelf
-  recipes: { heal: 1 }, tried: [], brews: 0, brewed: {}, cellar: {},
+  // not yet sold
+  recipes: { heal: 1 }, tried: [], brews: 0, brewed: {},
+  // the stockroom's size (0 is none), where its door is, and the goods kept in the back
+  stockroom: 0, storeDoor: 3, store: {},
   music: true,
   stats: { opened: 0, sold: 0, bestProfit: 0 },
   furniture: [
@@ -23,6 +25,9 @@ export const S = fresh();
 export function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
+    if (d?.cellar) { d.store ??= d.cellar; delete d.cellar; }
+    // stockers used to buy for you; give shops that already have one a room to carry from
+    if (d?.staff?.stocker && !d.stockroom) { d.stockroom = 1; d.newRoom = true; }
     if (d?.furniture) Object.assign(S, d, { stats: { ...S.stats, ...d.stats }, staff: { ...S.staff, ...d.staff } });
   } catch { /* no save, or storage is off: start fresh */ }
 }
@@ -35,7 +40,7 @@ export function reset() {
   save();
 }
 
-export const room = () => ROOMS[S.room];
+export const room = () => ({ ...ROOMS[S.room], back: S.stockroom ? { ...STOCKROOM[S.stockroom - 1], door: S.storeDoor } : null });
 export const level = () => LEVELS.filter((f) => S.fame >= f).length;
 export const priceOf = (id) => S.prices[id] ?? ITEMS[id].base;
 export const unlocked = (def) => (def.secret ? !!S.recipes[def.secret] : (def.level ?? 1) <= level());
@@ -61,24 +66,35 @@ export function charm() {
   return Math.round(c);
 }
 
-// What each place on a display is for: whatever was last put there. The stocker refills by it.
+// What each place on a display is for: whatever was last put there.
 export const planOf = (f) => (f.plan ??= [...f.items]);
 export const wages = () => Object.entries(S.staff).reduce((n, [k, lv]) => n + (lv ? STAFF[k].wage[lv - 1] : 0), 0);
-const canBuy = (id) => id && !S.noRefill[id] && !ITEMS[id].secret;
-export const gaps = (f) => Math.max(planOf(f).filter((id, i) => canBuy(id) && !f.items[i]).length,
-  FURNITURE[f.type].cat === 'potion' ? Math.min(cellarCount(), f.items.filter((i) => !i).length) : 0);
-// The stocker fills up to n gaps, always leaving tonight's rent and wages in the till.
-export function refill(f, n) {
-  let cost = 0, count = FURNITURE[f.type].cat === 'potion' ? shelveCellar([f], n) : 0;
-  const keep = room().rent + wages();
-  planOf(f).forEach((id, i) => {
-    if (count >= n || !canBuy(id) || f.items[i] || S.gold - ITEMS[id].cost < keep) return;
+
+// ---- the stockroom ----
+export const storeCount = () => Object.values(S.store).reduce((a, b) => a + b, 0);
+export const storeSpace = () => (S.stockroom ? Math.max(0, STOCKROOM[S.stockroom - 1].holds - storeCount()) : 0);
+const stash = (id) => { if (!storeSpace()) return false; S.store[id] = (S.store[id] ?? 0) + 1; return true; };
+// Goods in the back that may go on this display. You can tell the stocker to leave some there.
+const ready = (f) => Object.keys(S.store).filter((id) => S.store[id] > 0 && ITEMS[id].cat === FURNITURE[f.type].cat && !(S.staff.stocker && S.noRefill[id]));
+export const gaps = (f) => Math.min(f.items.filter((i) => !i).length, ready(f).reduce((n, id) => n + S.store[id], 0));
+// What to put in an empty place: something not on show yet, else what was there before, else the scarcest.
+export function nextFor(f, i) {
+  const ids = ready(f), on = Object.fromEntries(ids.map((id) => [id, stockOf(id)]));
+  return ids.find((id) => !on[id]) ?? (ids.includes(planOf(f)[i]) ? planOf(f)[i] : ids.sort((a, b) => on[a] - on[b])[0]);
+}
+// Bring up to n goods from the back to these displays.
+export function putOut(list = displays(), n = Infinity) {
+  let count = 0;
+  for (const f of list) f.items.forEach((now, i) => {
+    if (now || count >= n) return;
+    const id = nextFor(f, i);
+    if (!id) return;
     f.items[i] = id;
-    S.gold -= ITEMS[id].cost;
-    cost += ITEMS[id].cost;
+    if (!planOf(f)[i] || stockOf(id) === 1) planOf(f)[i] = id;
+    if (!--S.store[id]) delete S.store[id];
     count++;
   });
-  return { cost, count };
+  return count;
 }
 
 export function addStock(id) {
@@ -92,7 +108,6 @@ export function addStock(id) {
 // ---- brewing ----
 export const cauldrons = () => S.furniture.filter((f) => FURNITURE[f.type].brews).length;
 export const brewsLeft = () => Math.max(0, cauldrons() * BREWS - S.brews);
-export const cellarCount = () => Object.values(S.cellar).reduce((a, b) => a + b, 0);
 export const potCost = (pot) => pot.reduce((n, h) => n + HERBS[h].cost, 0);
 const mixKey = (pot) => [...pot].sort().join('+');
 export const tried = (pot) => S.tried.includes(mixKey(pot));
@@ -118,23 +133,10 @@ export function brew(pot) {
   S.recipes[id] = 1;
   S.brews++;
   S.brewed[id] = (S.brewed[id] ?? 0) + BATCH;
-  S.cellar[id] = (S.cellar[id] ?? 0) + BATCH;
-  shelveCellar();
-  return { id, found, below: S.cellar[id] ?? 0 };
-}
-// Bring bottles up from the cellar into empty potion places, scarcest first.
-export function shelveCellar(list = displays('potion'), n = Infinity) {
-  let count = 0;
-  for (const f of list) f.items.forEach((now, i) => {
-    if (now || count >= n) return;
-    const id = Object.keys(S.cellar).filter((k) => S.cellar[k] > 0).sort((a, b) => stockOf(a) - stockOf(b))[0];
-    if (!id) return;
-    f.items[i] = id;
-    planOf(f)[i] = id;
-    if (!--S.cellar[id]) delete S.cellar[id];
-    count++;
-  });
-  return count;
+  // bottles that don't fit on a shelf always find a corner in the back
+  let below = 0;
+  for (let i = 0; i < BATCH; i++) if (!addStock(id)) { S.store[id] = (S.store[id] ?? 0) + 1; below++; }
+  return { id, found, below };
 }
 // What a sold item cost you: herbs if you brewed it, otherwise the buying price.
 export function costOfSold(id) {
@@ -142,35 +144,38 @@ export function costOfSold(id) {
   S.brewed[id]--;
   return Math.round(RECIPES[id].cost / BATCH);
 }
-// An item with no place to go: home-made bottles wait in the cellar, the rest is sent back for a refund.
+// An item with no shelf: home-made bottles always fit in the back, the rest if there's room, or it's refunded.
 export function noRoomFor(id) {
-  if (S.brewed[id]) S.cellar[id] = (S.cellar[id] ?? 0) + 1;
-  else S.gold += ITEMS[id].cost;
+  if (S.brewed[id]) S.store[id] = (S.store[id] ?? 0) + 1;
+  else if (!stash(id)) S.gold += ITEMS[id].cost;
 }
 
-export function buyStock(id, n) {
+// Goods go on the shelves first and then in the stockroom, or the other way round.
+export function buyStock(id, n, backFirst = false) {
   let got = 0;
   if (ITEMS[id].secret) return 0;
-  while (got < n && S.gold >= ITEMS[id].cost && addStock(id)) { S.gold -= ITEMS[id].cost; got++; }
+  while (got < n && S.gold >= ITEMS[id].cost && (backFirst ? stash(id) || addStock(id) : addStock(id) || stash(id))) { S.gold -= ITEMS[id].cost; got++; }
   return got;
 }
 
-// What it takes to put back everything sold yesterday, as far as shelves allow.
+// What it takes to buy back everything sold yesterday, as far as there is space.
 export function restockList() {
   const room = {}, list = [];
+  let back = storeSpace();
   for (const [id, n] of Object.entries(S.lastSold ?? {})) {
     if (ITEMS[id].secret) continue;
     const cat = ITEMS[id].cat;
     room[cat] ??= freeSlots(cat);
-    const k = Math.min(n, room[cat]);
-    room[cat] -= k;
+    const k = Math.min(n, room[cat] + back), shelf = Math.min(k, room[cat]);
+    room[cat] -= shelf;
+    back -= k - shelf;
     if (k) list.push([id, k]);
   }
   return list;
 }
 
 export const resale = (rec) => Math.round(FURNITURE[rec.type].cost * SELL_BACK);
-// Sell a piece. Its goods move to other displays; what doesn't fit is refunded at cost, or kept in the cellar.
+// Sell a piece. Its goods move to other displays; what doesn't fit is refunded at cost, or kept in the back.
 export function sellFurniture(rec) {
   S.furniture.splice(S.furniture.indexOf(rec), 1);
   S.gold += resale(rec);
@@ -192,8 +197,10 @@ export function closeDay(log) {
   S.day++;
   S.brews = 0;
   S.lastSold = { ...log.sold };
+  // sold more today than is left: worth ordering before tomorrow
+  r.low = Object.keys(log.sold).filter((id) => stockOf(id) + (S.store[id] ?? 0) < log.sold[id]);
   pickNews();
   // Never stuck: with no stock and no money, family helps out.
-  if (S.gold < 40 && !displays().some((f) => f.items.some(Boolean))) { S.gold += 60; r.gift = 60; }
+  if (S.gold < 40 && !storeCount() && !displays().some((f) => f.items.some(Boolean))) { S.gold += 60; r.gift = 60; }
   return r;
 }

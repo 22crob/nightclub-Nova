@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { makeChar, dress, clips } from './models.js';
 import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
+import { inCrate } from './stockroom.js';
 import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF } from './data.js';
-import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, refill, costOfSold, noRoomFor } from './state.js';
+import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, nextFor, putOut, costOfSold, noRoomFor } from './state.js';
 import { DOOR, STREET_X, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
@@ -146,7 +147,10 @@ export class Shop {
     at(this.keeper, this.cashier ? 0.75 : 0);
     if (this.cashier) at(this.cashier, -0.75);
     if (this.stocker) {
-      this.home = nav.quietSpot();
+      const b = nav.backOk && nav.back, W = nav.room.w;
+      this.home = b ? { x: W + b.w / 2 - 0.2, z: b.d / 2 + 0.4, face: -PI / 2 } : nav.quietSpot();
+      this.rack = b && { x: W + b.w / 2 - 0.2, z: 1.6, face: PI };
+      this.stocker.step = null;
       this.stocker.pos.set(this.home.x, 0, this.home.z);
       this.stocker.job = null;
       this.stocker.path = [];
@@ -159,7 +163,7 @@ export class Shop {
     this.time = 0;
     this.next = 0.5;
     this.charm = charm();
-    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0, restockCost: 0 };
+    this.log = { revenue: 0, cost: 0, sold: {}, visitors: 0, lost: { price: 0, stock: 0, queue: 0 }, fame: 0, restocked: 0 };
     S.stats.opened++;
   }
 
@@ -234,7 +238,7 @@ export class Shop {
   freeTill() { return this.nav.serve.findIndex((_, i) => !this.people.some((p) => p.till === i && (p.state === 'step' || p.state === 'pay'))); }
   clerk(i) { return i === 1 && this.cashier ? this.cashier : this.keeper; }
 
-  // The stocker's round: wait, pick up a crate, carry it to the emptiest display, fill it.
+  // The stocker's round: wait in the stockroom, load a crate at the rack, carry it to the emptiest display.
   stock(dt) {
     const s = this.stocker;
     if (!s) return;
@@ -242,14 +246,20 @@ export class Shop {
     s.wait = (s.wait ?? 0) - dt;
     if (!s.job && s.wait <= 0) {
       const f = displays().filter((d) => gaps(d) && this.nav.stands.get(d)?.length).sort((a, b) => gaps(b) - gaps(a))[0];
-      if (f && this.open) {
+      if (f && this.open && this.rack) {
         s.job = f;
-        s.wait = 0.9;
-        s.step = 'pack';
-        s.play('PickUp', { once: true });
+        s.step = 'fetch';
+        s.go(this.nav, this.rack);
       } else s.wait = 1;
+    } else if (s.step === 'fetch' && there) {
+      s.step = 'pack';
+      s.wait = 0.9;
+      s.play('PickUp', { once: true });
     } else if (s.step === 'pack' && s.wait <= 0) {
       s.crate.visible = true;
+      s.load?.removeFromParent();
+      const id = nextFor(s.job, s.job.items.indexOf(null));
+      if (id) { s.load = inCrate(id); s.load.position.y = -0.2; s.crate.add(s.load); }
       s.step = 'carry';
       const spots = this.nav.stands.get(s.job);
       if (spots?.length) s.go(this.nav, spots[0]);
@@ -258,8 +268,8 @@ export class Shop {
       s.wait = 0.9;
       s.play('Interact', { once: true });
     } else if (s.step === 'fill' && s.wait <= 0) {
-      const { cost, count } = refill(s.job, STAFF.stocker.carry[S.staff.stocker - 1]);
-      if (this.log) { this.log.restocked += count; this.log.restockCost += cost; }
+      const count = putOut([s.job], STAFF.stocker.carry[S.staff.stocker - 1]);
+      if (this.log) this.log.restocked += count;
       if (count) this.on.stock(s.job);
       s.crate.visible = false;
       s.step = 'back';

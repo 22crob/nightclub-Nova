@@ -115,13 +115,20 @@ export const ROOMS = [
 export const TILL = { costs: [150, 500, 1400], serve: [3.4, 2.6, 1.9, 1.3] };
 export const SIGN = { costs: [120, 450, 1300], more: 0.25 };
 
+// The back room, for buying in bulk. size: how high crates are stacked.
+export const STOCKROOM = [
+  { cost: 220, w: 4, d: 5, holds: 40, size: 1, level: 2 },
+  { cost: 800, w: 5, d: 6, holds: 100, size: 2 },
+  { cost: 2400, w: 6, d: 7, holds: 220, size: 2 },
+];
+
 // Hired help, paid every night. Training them (levels 1-3) makes them better and dearer.
 export const STAFF = {
   cashier: { name: 'Cashier', level: 2, hire: 120, train: [350, 1100], wage: [10, 22, 45], slow: [1.3, 1, 0.75],
     about: 'Serves a second customer beside you, so the line moves faster.',
     skill: ['Takes a little longer than you.', 'As quick as you are.', 'Quicker than you are.'] },
   stocker: { name: 'Stocker', level: 2, hire: 140, train: [400, 1200], wage: [10, 24, 50], carry: [3, 6, 12],
-    about: 'Buys and refills what sells, all day and overnight.',
+    about: 'Carries goods from your stockroom to the shelves, all day and overnight.',
     skill: ['Carries 3 goods a trip.', 'Carries 6 goods a trip.', 'Carries 12 goods a trip.'] },
 };
 export const AUTO_WAIT = 10; // seconds the report stays up when the shop runs itself

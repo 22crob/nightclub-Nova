@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Bucket, rnd, reseed } from './build.js';
 import { flame, dispose } from './furniture.js';
 import { DOOR } from './walk.js';
+import { buildStockroom } from './stockroom.js';
 
 const H = 4.6, WOOD = 0x8a5233, DARK = 0x5a3424, LIGHT = 0xb67a48, STONE = 0x8a8796, IRON = 0x4c4f5e;
 export const paneMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -62,7 +63,7 @@ function wall(parent, len, x, z, ry, color, { gap, windows = [] } = {}) {
   return g;
 }
 
-export function buildRoom(scene, { w: W, d: D }, wallColor, floorStyle) {
+export function buildRoom(scene, { w: W, d: D, back: store }, wallColor, floorStyle) {
   reseed(7);
   const g = new THREE.Group();
   scene.add(g);
@@ -71,8 +72,9 @@ export function buildRoom(scene, { w: W, d: D }, wallColor, floorStyle) {
     wall(g, W, W / 2, 0, 0, wallColor, { windows: back }),
     wall(g, D, 0, D / 2, Math.PI / 2, wallColor, { gap: D / 2 - DOOR.z }),
     wall(g, W, W / 2, D, Math.PI, wallColor, { windows: back }),
-    wall(g, D, W, D / 2, -Math.PI / 2, wallColor, { windows: [0] }),
+    wall(g, D, W, D / 2, -Math.PI / 2, wallColor, store ? { gap: store.door - D / 2 } : { windows: [0] }),
   ];
+  const annex = store && buildBack(g, W, store, walls);
 
   const f = new Bucket();
   f.box(W + 0.9, 0.3, D + 0.9, 0x6d6a78, W / 2, -0.3, D / 2);
@@ -115,14 +117,42 @@ export function buildRoom(scene, { w: W, d: D }, wallColor, floorStyle) {
 
   const v = new THREE.Vector3(), c = new THREE.Vector3();
   return {
-    hinge, sconces,
+    hinge, sconces, stock: annex?.stock,
     update(camera) {
       for (const w of walls) w.visible = v.copy(camera.position).sub(w.getWorldPosition(c)).dot(w.userData.normal) > 0;
       hinge.visible = walls[1].visible;
       lanterns.visible = walls[0].visible;
+      if (annex) annex.low.visible = !walls[3].visible;
     },
     remove() { dispose(g); },
   };
+}
+
+// The stockroom, joined to the right wall. From outside you look in over a low wall.
+function buildBack(g, W, store, walls) {
+  const { w, d, door } = store, rough = 0xa8906c;
+  walls.push(wall(g, w, W + w / 2, 0, 0, rough), wall(g, d, W + w, d / 2, -Math.PI / 2, rough), wall(g, w, W + w / 2, d, Math.PI, rough));
+  const f = new Bucket();
+  f.box(w + 0.45, 0.3, d + 0.9, 0x6d6a78, W + w / 2 + 0.23, -0.31, d / 2);
+  for (let z = 0; z < d; z++) for (let x = 0; x < w; x += 2) f.box(Math.min(2, w - x) - 0.04, 0.14, 0.96, 0x6e4a33, W + x + Math.min(2, w - x) / 2, -0.07, z + 0.5, 0, 0, 0, 0.1);
+  f.build(g, false).userData.own = true;
+  const low = new THREE.Group(), b = new Bucket(), half = 0.75;
+  for (const [a, c] of [[0, door - half], [door + half, d]]) {
+    for (let row = 0; row < 2; row++) for (let z = a; z < c - 0.05;) {
+      const len = Math.min(rnd(0.55, 1), c - z);
+      b.box(0.34, 0.37, len - 0.04, STONE, W, 0.2 + row * 0.4, z + len / 2, 0, 0, 0, 0.09);
+      z += len;
+    }
+    b.box(0.44, 0.14, c - a, DARK, W, 0.9, (a + c) / 2);
+  }
+  for (const z of [door - half, door + half]) b.box(0.3, 3, 0.2, WOOD, W, 1.5, z);
+  b.box(0.36, 0.24, half * 2 + 0.6, DARK, W, 3, door);
+  b.build(low).userData.own = true;
+  g.add(low);
+  const at = new THREE.Group();
+  at.position.x = W;
+  g.add(at);
+  return { low, stock: buildStockroom(at, store) };
 }
 
 export function buildOutside(scene) {
@@ -136,7 +166,7 @@ export function buildOutside(scene) {
   for (let x = -24; x < -0.6; x += 0.72) for (let z = -1.08; z <= 1.1; z += 0.72) {
     o.cyl(rnd(0.3, 0.4), 0.42, 0.24, STONE, x + rnd(-0.08, 0.08), -0.2, DOOR.z + z + rnd(-0.08, 0.08), 6, 0, rnd(0, 3), 0);
   }
-  for (const [x, z, s] of [[-5, -3, 1.3], [-9, 0, 1], [-5, 11, 1.1], [-9, 9.5, 1.5], [2, -6, 1.4], [9, -6, 1.2], [16, -6, 1.5], [22, 1, 1.1], [-13, -6, 1.7], [22, 10, 1.3], [-14, 14, 1.4]]) {
+  for (const [x, z, s] of [[-5, -3, 1.3], [-9, 0, 1], [-5, 11, 1.1], [-9, 9.5, 1.5], [2, -6, 1.4], [9, -6, 1.2], [16, -6, 1.5], [28, 0, 1.1], [-13, -6, 1.7], [27, 11, 1.3], [-14, 14, 1.4]]) {
     o.cyl(0.25 * s, 0.35 * s, 1.4 * s, DARK, x, 0.4 * s, z, 7);
     for (let i = 0; i < 3; i++) o.cyl(0, (1.7 - i * 0.4) * s, 2 * s, 0x2f6b4c, x, (1.9 + i * 1.15) * s, z, 7, 0, i, 0);
   }

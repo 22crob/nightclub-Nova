@@ -22,11 +22,18 @@ export function overlaps(a, b) {
   return Math.abs(a.x - b.x) < (aw + bw) / 2 - 0.01 && Math.abs(a.z - b.z) < (ad + bd) / 2 - 0.01;
 }
 
+// Where a new stockroom's door can go: a place along the right wall people can reach.
+export function findDoor(room, furniture) {
+  const nav = new Nav(room, furniture);
+  return [3, 2.5, 3.5, 2, 4].find((z) => nav.reachable(room.w - 0.5, z));
+}
+
 export class Nav {
   constructor(room, furniture, tills = 1) {
     this.room = room;
+    this.back = room.back;
     this.solid = furniture.filter((f) => !FURNITURE[f.type].flat).map((f) => [f.x, f.z, ...footprint(f)]);
-    this.nx = (room.w - STREET_X) / S + 1;
+    this.nx = (room.w + (room.back?.w ?? 0) - STREET_X) / S + 1;
     this.nz = room.d / S + 1;
     this.ok = new Uint8Array(this.nx * this.nz); // walkable and reachable from the street
     const start = this.index(STREET_X, DOOR.z), todo = [start];
@@ -37,6 +44,8 @@ export class Nav {
         if (!this.ok[n] && this.free(...this.at(n))) { this.ok[n] = 1; todo.push(n); }
       }
     }
+    // can the stocker get into the stockroom?
+    this.backOk = !!this.back && !!this.ok[this.index(room.w + 1, this.back.door)];
     const counter = furniture.find((f) => f.type === 'counter');
     const line = counter ? this.queueSpots(counter) : [];
     // where people are served, and where they wait
@@ -54,7 +63,12 @@ export class Nav {
 
   free(x, z) {
     if (x < 0.45) return x >= STREET_X - 0.01 && Math.abs(z - DOOR.z) < 0.6;
-    if (x > this.room.w - 0.45 || z < 0.45 || z > this.room.d - 0.45) return false;
+    const in_ = x - this.room.w;
+    if (this.back && in_ > -0.45) { // through the doorway, then between the racks
+      const { w, d, door } = this.back;
+      return in_ < 0.5 ? Math.abs(z - door) < 0.6 : in_ < w - 1.2 && z > 1.4 && z < d - 0.45;
+    }
+    if (in_ > -0.45 || z < 0.45 || z > this.room.d - 0.45) return false;
     return !this.solid.some(([cx, cz, w, d]) => Math.abs(x - cx) < w / 2 + PAD && Math.abs(z - cz) < d / 2 + PAD);
   }
   reachable(x, z) { return this.free(x, z) && !!this.ok[this.nearest(x, z, 0.8)]; }
@@ -174,6 +188,7 @@ export function whyNot(room, others, f) {
   if (flat) return null;
   if (f.x - w / 2 < 1.5 && Math.abs(f.z - DOOR.z) < d / 2 + 1) return 'Keep the doorway clear';
   const nav = new Nav(room, [...others, f]);
+  if (room.back && !nav.backOk) return 'Keep the stockroom door clear';
   if (!nav.serve.length) return 'Customers need to reach the counter';
   for (const [o, spots] of nav.stands) if (!spots.length) return o === f ? 'Leave room in front of it' : `That blocks the ${FURNITURE[o.type].name.toLowerCase()}`;
   return null;

@@ -8,11 +8,11 @@ import { loadModels } from './models.js';
 import { Music, Band, TUNES } from './music.js';
 import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
-import { Nav, whyNot, footprint, toFloor } from './walk.js';
+import { Nav, whyNot, findDoor, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
 import { makeHerb } from './herbs.js';
-import { HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, refill, displays, brew, shelveCellar, brewsLeft } from './state.js';
+import { STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots } from './state.js';
 import { ui, render, hud, nearText, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +33,7 @@ const hemi = new THREE.HemisphereLight();
 const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -18, right: 16, top: 15, bottom: -15, far: 60 });
+Object.assign(sun.shadow.camera, { left: -18, right: 21, top: 15, bottom: -15, far: 60 });
 sun.shadow.normalBias = 0.04;
 sun.position.set(17, 18, 18);
 sun.target.position.set(7, 0, 6);
@@ -85,9 +85,9 @@ function resize() {
 addEventListener('resize', resize);
 
 function lookAtShop() {
-  const { w, d } = room(), far = 8.5 + (w + d) * 0.95;
-  controls.target.set(w / 2, 0.9, d / 2);
-  controls.maxTargetRadius = (w + d) / 3;
+  const { w, d, back } = room(), more = back ? back.w * 0.75 : 0, far = 8.5 + (w + d + more) * 0.95;
+  controls.target.set((w + more) / 2, 0.9, d / 2 - more * 0.12);
+  controls.maxTargetRadius = (w + more + d) / 3;
   controls.cursor.copy(controls.target);
   camera.position.copy(controls.target).add(new THREE.Vector3(0.52, 0.52, 0.66).normalize().multiplyScalar(far));
 }
@@ -213,6 +213,9 @@ S.staff = hired;
 
 // ---- the shop in the scene ----
 load();
+const gotRoom = S.newRoom; // a stockroom given to a shop from before there were any
+delete S.newRoom;
+if (gotRoom) S.storeDoor = findDoor({ ...room(), back: null }, S.furniture) ?? 3;
 buildOutside(scene);
 const pieces = new Map(); // record -> group
 let shell, hold = null, picked = null;
@@ -221,7 +224,7 @@ const say = (p, text, life) => tag(p, 'bubble', text, life);
 const shop = new Shop(scene, {
   say,
   hush: (p) => tags.filter((x) => x.p === p && x.cls === 'bubble').forEach(drop),
-  stock: (rec) => { syncGoods(pieces.get(rec), rec); if (ui.tab === 'stock') render(); },
+  stock: (rec) => { syncGoods(pieces.get(rec), rec); shell.stock?.sync(S.store); if (ui.tab === 'stock') render(); },
   sale(p, total) { tag(p, 'coin', `+${total}`, 1.8); chime(); hud(shop.time); if (ui.tab) render(); },
   dayOver(log) {
     const r = closeDay(log);
@@ -248,11 +251,14 @@ function arrange() { // match the scene to the records
     pose(pieces.get(rec), rec);
     syncGoods(pieces.get(rec), rec);
   }
+  shell.stock?.sync(S.store);
   shop.setNav(new Nav(room(), S.furniture, S.staff.cashier ? 2 : 1));
   placeLamps();
 }
+function syncAll() { for (const [rec, g] of pieces) syncGoods(g, rec); shell.stock?.sync(S.store); }
 function placeLamps() {
-  const { w, d } = room(), list = shell.sconces.map((x) => [x, 3.5, 1.1, 20, 9, 0xff9a45]);
+  const { w, d, back } = room(), list = shell.sconces.map((x) => [x, 3.5, 1.1, 20, 9, 0xff9a45]);
+  if (back) list.push([w + back.w / 2, 3.9, back.d / 2, 34, 9, 0xffb877]);
   list.push([w * 0.5, 5.4, d * 0.75, 30 + w * 1.6, 9 + w * 0.4, 0xffc690], [-2.6, 3.4, 6.4, 24, 9, 0xff9a45]);
   for (const f of S.furniture) {
     const l = lightOf(f.type);
@@ -337,7 +343,7 @@ function pick(rec) {
   showMark(rec, 0xffcf5a);
   actionBar(rec && 'pick', rec);
 }
-function changed() { shelveCellar(); save(); refresh(); }
+function changed() { if (!S.stockroom) putOut(); save(); refresh(); } // with no stockroom, spare bottles go straight out
 
 const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
 function aim(e) { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); }
@@ -389,13 +395,30 @@ const act = {
   tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; ui.brewNote = null; render(); resize(); },
   close() { ui.tab = null; render(); resize(); },
   cat(a) { ui.buildCat = a; render(); },
-  buy(id, n) { if (buyStock(id, +n)) { for (const [rec, g] of pieces) syncGoods(g, rec); save(); render(); } },
+  // while you're open, deliveries go to the back and the stocker brings them out
+  buy(id, n) { if (buyStock(id, +n, ui.phase !== 'prep' && !!S.staff.stocker)) { syncAll(); save(); render(); } },
+  putout() { putOut(); syncAll(); save(); render(); },
+  backroom() {
+    const r = STOCKROOM[S.stockroom];
+    if (!r || ui.phase !== 'prep' || level() < (r.level ?? 1)) return;
+    if (!S.stockroom) {
+      const door = findDoor(room(), S.furniture);
+      if (door === undefined) { toast('Clear some space along the right wall for the door first.'); return; }
+      S.storeDoor = door;
+    }
+    if (!pay(r.cost)) return;
+    S.stockroom++;
+    rebuildRoom();
+    lookAtShop();
+    changed();
+    toast(S.stockroom === 1 ? 'Your stockroom is ready. Fill it up from the Stock page.' : 'More racks, more room. Time to buy in bulk.');
+  },
   again() {
     for (const [id, n] of restockList()) {
       const got = buyStock(id, n);
       S.lastSold[id] -= got;
     }
-    for (const [rec, g] of pieces) syncGoods(g, rec);
+    syncAll();
     save();
     render();
   },
@@ -417,12 +440,12 @@ const act = {
     const r = brew(ui.pot);
     if (!r) return;
     const key = r.id && ITEMS[r.id].model.split(':')[1], name = r.id && ITEMS[r.id].name.toLowerCase();
-    const where = r.below ? ` ${r.below === 1 ? 'One waits' : `${r.below} wait`} in the cellar for shelf space.` : '';
+    const where = r.below ? ` ${r.below === 1 ? 'One waits' : `${r.below} wait`} in the back for shelf space.` : '';
     ui.brewNote = r.id ? { id: r.id, cls: r.found ? 'found' : '', text: (r.found ? `You discovered a recipe: ${name}!` : `3 bottles of ${name}.`) + where }
       : { cls: 'dud', text: `It fizzled. ${nearText(r.near)}` };
     for (const g of pieces.values()) g.userData.splash?.(key);
     brewSound(!!r.id);
-    for (const [rec, g] of pieces) syncGoods(g, rec);
+    syncAll();
     save();
     render();
   },
@@ -454,11 +477,11 @@ const act = {
     hideReport();
     ui.phase = 'prep';
     shop.time = 0;
-    if (shelveCellar()) { for (const [rec, g] of pieces) syncGoods(g, rec); save(); }
-    if (S.staff.stocker) { // the stocker has been busy overnight
-      let n = 0, cost = 0;
-      for (const f of displays()) { const r = refill(f, 99); n += r.count; cost += r.cost; }
-      if (n) { toast(`Your stocker refilled ${n} goods overnight for ${cost} gold`); for (const [rec, g] of pieces) syncGoods(g, rec); save(); }
+    if (!S.stockroom || S.staff.stocker) { // the stocker has been busy overnight
+      const n = putOut();
+      if (n && S.staff.stocker) toast(`Your stocker put out ${n} goods overnight`);
+      syncAll();
+      save();
     }
     ui.tab = S.auto ? null : 'stock';
     autoIn = 3;
@@ -467,7 +490,7 @@ const act = {
   },
   hire(k) {
     const at = S.staff[k], d = STAFF[k];
-    if (at >= 3 || (!at && level() < d.level) || !pay(at ? d.train[at - 1] : d.hire)) return;
+    if (at >= 3 || (!at && (level() < d.level || (k === 'stocker' && !S.stockroom))) || !pay(at ? d.train[at - 1] : d.hire)) return;
     S.staff[k]++;
     if (!at) toast(`Your new ${d.name.toLowerCase()} has started work`);
     staffChanged();
@@ -529,7 +552,7 @@ function runItself(dt) {
   } else if (ui.phase === 'prep' && !hold && !picked && !ui.tab) {
     if ((autoIn -= dt) > 0) return;
     if (S.furniture.some((f) => f.items?.some(Boolean))) act.open();
-    else { S.auto = false; toast('The shelves are empty, so your staff stopped for the day'); save(); render(); }
+    else { S.auto = false; toast('You are out of goods, so your staff stopped for the day'); save(); render(); }
   }
 }
 
@@ -558,8 +581,9 @@ rebuildRoom();
 lookAtShop();
 if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
+if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, brewsLeft, data: { HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;

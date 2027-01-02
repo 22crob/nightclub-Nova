@@ -1,6 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, cellarCount } from './state.js';
+import { STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,23 +31,29 @@ function priceMood(id) {
 }
 
 function stockPanel() {
+  const space = storeSpace(), back = S.stockroom;
   const rows = Object.entries(CATS).map(([cat, label]) => {
     const list = Object.keys(ITEMS).filter((id) => ITEMS[id].cat === cat && unlocked(ITEMS[id]));
     if (!list.length) return '';
     const cap = capacity(cat), free = freeSlots(cat);
     const need = Object.values(FURNITURE).find((f) => f.cat === cat).name.toLowerCase();
     return `<h3>${label}<span>${cap ? `${cap - free}/${cap} on show` : `needs a ${need}`}</span></h3>` + list.map((id) => {
-      const it = ITEMS[id], [mood, tone] = priceMood(id);
+      const it = ITEMS[id], [mood, tone] = priceMood(id), full = (!free && !space) || S.gold < it.cost;
       return `<div class="row${wanted(id) ? ' hot' : ''}"><img src="${ui.thumbs[id]}" alt="">
-        <div class="what"><b>${it.name}</b><span>${stockOf(id)} in stock${S.cellar[id] ? `, ${S.cellar[id]} in the cellar` : ''}${wanted(id) ? ', wanted today' : ''}</span></div>
-        <div class="buy">${it.secret ? btn('tab', 'Brew more', { arg: 'brew' }) : btn('buy', `Buy ${coin}${it.cost}`, { arg: id, arg2: 1, off: !free || S.gold < it.cost }) + btn('buy', '+5', { arg: id, arg2: 5, off: !free || S.gold < it.cost, cls: 'small' })}</div>
+        <div class="what"><b>${it.name}</b><span>${stockOf(id)} ${back || S.store[id] ? `on show, ${S.store[id] ?? 0} in back` : 'in stock'}${wanted(id) ? ', wanted today' : ''}</span></div>
+        <div class="buy">${it.secret ? btn('tab', 'Brew more', { arg: 'brew' }) : back
+          ? btn('buy', `Buy 5 ${coin}${fmt(it.cost * 5)}`, { arg: id, arg2: 5, off: full }) + btn('buy', '+20', { arg: id, arg2: 20, off: full, cls: 'small' })
+          : btn('buy', `Buy ${coin}${it.cost}`, { arg: id, arg2: 1, off: full }) + btn('buy', '+5', { arg: id, arg2: 5, off: full, cls: 'small' })}</div>
         <div class="price"><span>Sell for</span>${btn('price', '−', { arg: id, arg2: -1, cls: 'small' })}<output>${coin}${priceOf(id)}</output>${btn('price', '+', { arg: id, arg2: 1, cls: 'small' })}
           <em class="${tone}">${mood}</em></div>
-        ${S.staff.stocker && !it.secret ? `<label class="auto"><input type="checkbox" data-act="auto-item" data-arg="${id}"${S.noRefill[id] ? '' : ' checked'}> Stocker keeps this filled</label>` : ''}</div>`;
+        ${S.staff.stocker ? `<label class="auto"><input type="checkbox" data-act="auto-item" data-arg="${id}"${S.noRefill[id] ? '' : ' checked'}> Stocker puts this out</label>` : ''}</div>`;
     }).join('');
   }).join('');
   const again = restockList(), cost = again.reduce((n, [id, k]) => n + k * ITEMS[id].cost, 0);
-  return (again.length ? btn('again', `Restock what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.</p>`;
+  const holds = back && STOCKROOM[back - 1].holds, waiting = displays().some(gaps);
+  const room = back ? `<div class="store"><div class="line"><b>Stockroom</b><span>${storeCount()}/${holds} goods</span></div><div class="bar"><i style="width:${Math.min(100, (storeCount() / holds) * 100)}%"></i></div>
+    ${waiting && !S.staff.stocker ? btn('putout', 'Put goods out on the shelves', { cls: 'wide' }) : ''}</div>` : '';
+  return room + (again.length ? btn('again', `${back ? 'Buy again' : 'Restock'} what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.${back ? ' What doesn’t fit on a shelf goes in the stockroom.' : ' A stockroom, under Grow, lets you buy in bulk.'}</p>`;
 }
 
 const COLOR = { mana: 'blue', love: 'pink', cure: 'green', might: 'bronze', feather: 'sky blue', vanish: 'purple', ghost: 'white', luck: 'gold', fire: 'orange', life: 'teal' };
@@ -81,7 +87,7 @@ function brewPanel() {
     : `<div class="row recipe unknown"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>Unknown potion</b><span>${r.level > lv ? `You need herbs from level ${r.level}.` : `“${r.clue}”`}</span></div></div>`)).join('');
   return `<div class="pot"><div class="slots">${slots}</div><p class="say ${note?.cls ?? ''}" role="status">${note?.id ? `<img src="${ui.thumbs[note.id]}" alt="">` : ''}<span>${say}</span></p>
     ${btn('brew', !left ? 'The cauldron needs a rest until tomorrow' : full ? `Brew for ${coin}${cost}` : 'Brew', { cls: 'go wide', off: !left || !full || S.gold < cost })}
-    <p class="left">${left} of ${pots * BREWS} batches left today${cellarCount() ? `. ${cellarCount()} bottles wait in the cellar for shelf space` : ''}</p></div>
+    <p class="left">${left} of ${pots * BREWS} batches left today</p></div>
     <h3>Herbs</h3><div class="cards herbs">${herbs}</div>
     <h3>Recipe book<span>${got.length}/${all.length} found</span></h3>${book}
     <p class="note">A failed mix costs you the herbs but not a batch. A second cauldron brews ${BREWS} more batches a day.</p>`;
@@ -114,11 +120,14 @@ function buildPanel() {
 
 function growPanel() {
   const up = (act, name, text, cost, done) => `<div class="row up"><div class="what"><b>${name}</b><span>${text}</span></div>
-    ${done ? '<span class="done">Finished</span>' : btn(act, `${coin}${fmt(cost)}`, { off: S.gold < cost || (act === 'room' && ui.phase !== 'prep') })}</div>`;
+    ${done ? '<span class="done">Finished</span>' : btn(act, `${coin}${fmt(cost)}`, { off: S.gold < cost || ((act === 'room' || act === 'backroom') && ui.phase !== 'prep') })}</div>`;
   const r = ROOMS[S.room + 1];
   const lv = level();
+  const sr = STOCKROOM[S.stockroom], tooLow = sr?.level > lv;
   const next = lv < LEVELS.length ? [...Object.entries(ITEMS), ...Object.entries(HERBS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level === lv + 1) : [];
   return up('room', 'Bigger shop', r ? `From ${ROOMS[S.room].w}×${ROOMS[S.room].d} to ${r.w}×${r.d} tiles. Daily rent becomes ${r.rent}.` : 'You own the biggest shop in town.', r?.cost, !r)
+    + (tooLow ? `<div class="row up"><div class="what"><b>Stockroom</b><span>A back room, so you can buy goods in bulk.</span></div><span>Level ${sr.level}</span></div>`
+      : up('backroom', S.stockroom ? 'Bigger stockroom' : 'Stockroom', !sr ? 'It holds more than you could ever count.' : S.stockroom ? `Holds ${sr.holds} goods instead of ${STOCKROOM[S.stockroom - 1].holds}.` : `A back room for ${sr.holds} goods, so you can buy in bulk. You can hire a stocker to carry them out.`, sr?.cost, !sr))
     + up('till', 'Quicker counter', S.till < 3 ? `Serve each customer in ${TILL.serve[S.till + 1]} seconds instead of ${TILL.serve[S.till]}.` : 'Nobody waits long here.', TILL.costs[S.till], S.till >= 3)
     + up('sign', 'Better sign', S.sign < 3 ? 'About 25% more people stop by.' : 'They can see it from the castle.', SIGN.costs[S.sign], S.sign >= 3)
     + (next.length ? `<h3>At level ${lv + 1}<span>${fmt(LEVELS[lv] - S.fame)} fame to go</span></h3><div class="soon">${next.map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : '')
@@ -128,19 +137,19 @@ function growPanel() {
 function staffPanel() {
   const lv = level();
   const rows = Object.entries(STAFF).map(([k, d]) => {
-    const at = S.staff[k], locked = !at && lv < d.level;
+    const at = S.staff[k], need = at ? '' : lv < d.level ? `Needs level ${d.level}` : k === 'stocker' && !S.stockroom ? 'Needs a stockroom (see Grow)' : '', locked = !!need;
     return `<div class="hire"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>${d.name}${at ? `, skill ${at}` : ''}</b><span>${d.about}</span>
       <span>${at ? `${d.skill[at - 1]} ` : ''}Paid ${d.wage[Math.max(0, at - 1)]} a day.</span>
-      <div class="acts">${!at ? btn('hire', locked ? `Needs level ${d.level}` : `Hire for ${coin}${d.hire}`, { arg: k, cls: 'go', off: locked || S.gold < d.hire })
+      <div class="acts">${!at ? btn('hire', locked ? need : `Hire for ${coin}${d.hire}`, { arg: k, cls: 'go', off: locked || S.gold < d.hire })
         : (at < 3 ? btn('hire', `Train for ${coin}${fmt(d.train[at - 1])}`, { arg: k, cls: 'go', off: S.gold < d.train[at - 1] }) : '<span class="done">Fully trained</span>')
           + btn('fire', 'Let go', { arg: k, cls: 'quiet' })}</div></div></div>`;
   }).join('');
   const both = S.staff.cashier && S.staff.stocker;
   return rows + `<h3>Let the shop run itself</h3><p>${both
-    ? 'Your staff will open every morning on their own. You can still build, buy and change prices whenever you like.'
+    ? 'Your staff will open every morning on their own, until the goods run out. Keep the stockroom full.'
     : 'Hire both a cashier and a stocker, and they can open the shop each day without you.'}</p>
     ${btn('auto', S.auto ? 'Running itself. Tap to stop' : 'Start running itself', { cls: S.auto ? 'on wide' : 'go wide', off: !both })}
-    <p class="note">${wages() ? `Wages come to ${wages()} gold a day. ` : ''}The stocker spends your gold on refills, but always keeps enough for rent and wages.</p>`;
+    <p class="note">${wages() ? `Wages come to ${wages()} gold a day. ` : ''}You do the buying. The stocker only puts out what is in the stockroom.</p>`;
 }
 
 const PANELS = { brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
@@ -201,7 +210,8 @@ export function report(r, leveled) {
     <div class="chart" aria-label="Profit by day">${S.history.map((h) => `<div><em>${fmt(h.profit)}</em><i class="${h.profit < 0 ? 'bad' : ''}" style="height:${Math.max(3, (Math.abs(h.profit) / top) * 74)}px"></i><span>Day ${h.day}</span></div>`).join('')}</div></div>
     ${items.length ? `<div class="sold">${items.slice(0, 6).map(([id, c]) => `<figure><img src="${ui.thumbs[id]}" alt="${ITEMS[id].name}"><figcaption>${c}</figcaption></figure>`).join('')}</div>` : ''}
     <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}
-    ${r.restocked ? `<p>Your stocker put out ${r.restocked} goods for ${coin}${fmt(r.restockCost)}.</p>` : ''}
+    ${r.restocked ? `<p>Your stocker carried out ${r.restocked} goods from the stockroom.</p>` : ''}
+    ${r.low.length ? `<p class="warn">Running low: ${list(r.low.map((id) => ITEMS[id].name.toLowerCase()))}.</p>` : ''}
     ${r.gift ? `<p>Your aunt heard it was a hard day and sent ${r.gift} gold.</p>` : ''}
     ${leveled ? `<h3>Your shop is now level ${leveled}: ${TITLES[leveled - 1]}</h3><div class="soon">${[...Object.entries(ITEMS), ...Object.entries(HERBS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level > r.levelBefore && d.level <= leveled).map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : ''}
     ${btn('nextDay', `Start day ${S.day}`, { cls: 'go wide' })}${S.auto ? btn('stopAuto', 'Stop running itself', { cls: 'quiet' }) : ''}`;
