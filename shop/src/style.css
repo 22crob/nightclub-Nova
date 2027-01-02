@@ -26,7 +26,6 @@ button.go:hover:not(:disabled) { background: #4f965c; }
 .bar { height: 8px; margin-top: 5px; border-radius: 4px; background: #0006; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--gold); border-radius: 4px; }
 #notes { top: var(--gap); left: 50%; transform: translateX(-50%); width: min(430px, calc(100vw - 660px)); padding: 9px 16px; text-align: center; pointer-events: none; }
-#goal { color: var(--gold); font-weight: 800; }
 #notes .day { display: none; }
 body:not([data-phase=prep]) #notes .day { display: block; }
 

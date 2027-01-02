@@ -1,13 +1,13 @@
 // The saved game and the money rules. No drawing in here.
-import { STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, GOALS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
+import { STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
 import { slotsOf } from './furniture.js';
 
 const KEY = 'magicShopSave_v1';
 const fresh = () => ({
   gold: START_GOLD, day: 1, fame: 0, room: 0, till: 0, sign: 0, wall: 'plaster', floor: 'oak',
-  ownedPaint: ['plaster', 'oak'], prices: {}, news: -1, goal: 0, history: [], nextId: 3,
+  ownedPaint: ['plaster', 'oak'], prices: {}, news: -1, history: [], nextId: 3,
   staff: { cashier: 0, stocker: 0 }, noRefill: {}, auto: false, music: true,
-  stats: { healBought: 0, opened: 0, sold: 0, bestProfit: 0 },
+  stats: { opened: 0, sold: 0, bestProfit: 0 },
   furniture: [
     { id: 1, type: 'counter', x: 5.5, z: 1, rot: 0 },
     { id: 2, type: 'shelf', x: 2, z: 0.5, rot: 0, items: Array(slotsOf('shelf')).fill(null) },
@@ -86,7 +86,6 @@ export function addStock(id) {
 export function buyStock(id, n) {
   let got = 0;
   while (got < n && S.gold >= ITEMS[id].cost && addStock(id)) { S.gold -= ITEMS[id].cost; got++; }
-  if (id === 'heal') S.stats.healBought += got;
   return got;
 }
 
@@ -115,20 +114,6 @@ export function pickNews() {
   const lv = level();
   const ok = NEWS.map((n, i) => i).filter((i) => i !== S.news && NEWS[i].items.some((id) => ITEMS[id].level <= lv));
   S.news = ok[Math.floor(Math.random() * ok.length)];
-}
-
-export function goalValue(g) {
-  return { displays: displays().length, charm: charm(), level: level(), room: S.room }[g.stat] ?? S.stats[g.stat];
-}
-// Pays every finished goal and returns them.
-export function checkGoals() {
-  const done = [];
-  while (GOALS[S.goal] && goalValue(GOALS[S.goal]) >= GOALS[S.goal].target) {
-    const g = GOALS[S.goal++];
-    S.gold += g.gold;
-    done.push(g);
-  }
-  return done;
 }
 
 // Closes the books on a day.

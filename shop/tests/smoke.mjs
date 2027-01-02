@@ -50,7 +50,7 @@ async function player() {
   const g0 = await get(() => __shop.S.gold);
   await page.click('[data-k=buyheal5]');
   await page.click('[data-k=buyale1]');
-  assert.equal(await get(() => __shop.S.gold), g0 - 5 * 8 - 5 + 10, 'buying stock costs gold, and the first goal pays 10');
+  assert.equal(await get(() => __shop.S.gold), g0 - 5 * 8 - 5, 'buying stock costs gold');
   await page.click('[data-k=priceheal1]');
   assert.equal(await get(() => __shop.S.prices.heal), 16, 'prices can be changed');
 

@@ -1,4 +1,4 @@
-// Everything you can sell, build and aim for. Balance lives here.
+// Everything you can sell and build. Balance lives here.
 
 // cat: which display holds it. cost: what you pay. base: a fair price.
 // fans: who buys it (K knight, B barbarian, M mage, R rogue, H hooded rogue)
@@ -90,7 +90,7 @@ export const TITLES = ['Roadside stall', 'Village shop', 'Trusted trader', 'Town
 
 export const DAY_LENGTH = 90; // seconds
 export const ARRIVAL = 8.5; // seconds between customers at level 1
-export const START_GOLD = 120;
+export const START_GOLD = 160;
 export const SELL_BACK = 0.75;
 
 // The morning's rumor: these sell faster and for more.
@@ -105,20 +105,3 @@ export const NEWS = [
   { text: 'Deer season has opened', items: ['bow', 'xbow'] },
 ];
 export const NEWS_PAY = 1.3;
-
-export const GOALS = [
-  { text: 'Buy 4 healing potions', stat: 'healBought', target: 4, gold: 10 },
-  { text: 'Open the shop', stat: 'opened', target: 1, gold: 15 },
-  { text: 'Sell 5 items', stat: 'sold', target: 5, gold: 20 },
-  { text: 'Own 2 displays', stat: 'displays', target: 2, gold: 25 },
-  { text: 'Decorate to 10 charm', stat: 'charm', target: 10, gold: 30 },
-  { text: 'Reach level 2', stat: 'level', target: 2, gold: 40 },
-  { text: 'Make 100 profit in a day', stat: 'bestProfit', target: 100, gold: 60 },
-  { text: 'Expand the shop', stat: 'room', target: 1, gold: 80 },
-  { text: 'Decorate to 40 charm', stat: 'charm', target: 40, gold: 120 },
-  { text: 'Reach level 4', stat: 'level', target: 4, gold: 200 },
-  { text: 'Make 500 profit in a day', stat: 'bestProfit', target: 500, gold: 300 },
-  { text: 'Decorate to 120 charm', stat: 'charm', target: 120, gold: 400 },
-  { text: 'Build the biggest room', stat: 'room', target: 4, gold: 800 },
-  { text: 'Become the royal supplier', stat: 'level', target: 8, gold: 2000 },
-];

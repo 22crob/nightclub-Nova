@@ -1,0 +1,40 @@
+// Shows each mockup stylesheet on the real game: node mockups/shoot.mjs OUTDIR
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const out = process.argv[2], here = fileURLToPath(new URL('.', import.meta.url));
+await Promise.all(['armory', 'tome', 'castle'].map(async (name) => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 2 });
+  p.on('pageerror', (e) => console.log(name, e.message));
+  await p.goto(`file://${here}../dist/index.html`);
+  await p.waitForFunction(() => window.__shop, null, { timeout: 60000 });
+  await p.addStyleTag({ content: fs.readFileSync(`${here}${name}.css`, 'utf8') });
+  await p.evaluate(async () => {
+    const g = __shop, { S, act, data } = g;
+    g.paused = true;
+    await document.fonts.ready;
+    Object.assign(S, { fame: 300, gold: 9000, room: 0, day: 8, news: 0, till: 1 });
+    act.room();
+    let id = 50;
+    const add = (type, x, z, rot, n = 0) => S.furniture.push({ id: id++, type, x, z, rot, ...(n && { items: Array(n).fill(null) }) });
+    add('rack', 9.5, 3, 3, 6); add('shields', 9.5, 5.5, 3, 6); add('table', 3, 6.5, 2, 8);
+    add('bigrug', 5.5, 5.5, 0); add('hearth', 2.5, 7.5, 2); add('candles', 9.5, 0.5, 0); add('orb', 9.5, 7.5, 0); add('banner', 0.5, 2.5, 0);
+    S.furniture = S.furniture.filter((f) => f.type !== 'hearth');
+    for (const k of ['heal', 'mana', 'cure', 'sword', 'dagger', 'axe', 'round', 'crest', 'wand', 'book']) act.buy(k, 4);
+    S.gold = 1284;
+    S.history = [60, 95, 88, 140, 171, 160, 212].map((profit, i) => ({ day: i + 1, profit }));
+    g.changed();
+    act.close(); act.open();
+    for (let i = 0; i < 560; i++) g.step(0.05);
+    act.tab('stock');
+    document.querySelector('#toasts').textContent = '';
+    g.snapLight(0.78);
+    for (let i = 0; i < 2; i++) g.draw();
+  });
+  await p.screenshot({ path: `${out}/mock_${name}.png` });
+  await p.evaluate(() => { const g = __shop; for (let i = 0; i < 4000 && g.ui.phase !== 'report'; i++) g.step(0.05); g.draw(); });
+  await p.screenshot({ path: `${out}/mock_${name}_report.png` });
+  await b.close();
+}));

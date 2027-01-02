@@ -11,7 +11,7 @@ import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } fro
 import { Nav, whyNot, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
 import { STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, checkGoals, closeDay, restockList, refill, displays } from './state.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, refill, displays } from './state.js';
 import { ui, render, hud, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -202,11 +202,10 @@ const shop = new Shop(scene, {
   say,
   hush: (p) => tags.filter((x) => x.p === p && x.cls === 'bubble').forEach(drop),
   stock: (rec) => { syncGoods(pieces.get(rec), rec); if (ui.tab === 'stock') render(); },
-  sale(p, total) { tag(p, 'coin', `+${total}`, 1.8); chime(); goals(); hud(shop.time); if (ui.tab) render(); },
+  sale(p, total) { tag(p, 'coin', `+${total}`, 1.8); chime(); hud(shop.time); if (ui.tab) render(); },
   dayOver(log) {
     const r = closeDay(log);
     r.levelBefore = levelAtOpen;
-    r.goals = checkGoals();
     ui.phase = 'report';
     ui.tab = null;
     save();
@@ -216,10 +215,6 @@ const shop = new Shop(scene, {
   },
 });
 let levelAtOpen = 1;
-
-function goals() {
-  for (const g of checkGoals()) toast(`Goal done: ${g.text}. +${g.gold} gold`);
-}
 
 function rebuildRoom() {
   shell?.remove();
@@ -322,7 +317,7 @@ function pick(rec) {
   showMark(rec, 0xffcf5a);
   actionBar(rec && 'pick', rec);
 }
-function changed() { goals(); save(); refresh(); }
+function changed() { save(); refresh(); }
 
 const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
 function aim(e) { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); }
@@ -374,14 +369,13 @@ const act = {
   tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; render(); resize(); },
   close() { ui.tab = null; render(); resize(); },
   cat(a) { ui.buildCat = a; render(); },
-  buy(id, n) { if (buyStock(id, +n)) { for (const [rec, g] of pieces) syncGoods(g, rec); goals(); save(); render(); } },
+  buy(id, n) { if (buyStock(id, +n)) { for (const [rec, g] of pieces) syncGoods(g, rec); save(); render(); } },
   again() {
     for (const [id, n] of restockList()) {
       const got = buyStock(id, n);
       S.lastSold[id] -= got;
     }
     for (const [rec, g] of pieces) syncGoods(g, rec);
-    goals();
     save();
     render();
   },
@@ -413,7 +407,6 @@ const act = {
     levelAtOpen = level();
     shop.openDoors();
     ui.phase = 'open';
-    goals();
     render();
     resize();
   },
@@ -469,7 +462,6 @@ addEventListener('keydown', (e) => {
 
 // Hiring during the day must not disturb customers who are already in line.
 function staffChanged() {
-  goals();
   save();
   if (ui.phase === 'prep') { refresh(); return; }
   shop.setNav(new Nav(room(), S.furniture, S.staff.cashier ? 2 : 1));

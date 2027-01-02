@@ -1,6 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, GOALS, DAY_LENGTH } from './data.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, goalValue, resale, restockList, wages } from './state.js';
+import { STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,8 +18,6 @@ export function hud(time) {
   $('level').textContent = `${TITLES[lv - 1]}, level ${lv}`;
   $('fame').style.width = `${b ? ((S.fame - a) / (b - a)) * 100 : 100}%`;
   $('charm').textContent = `${charm()} charm`;
-  const g = GOALS[S.goal];
-  $('goal').textContent = g ? `Goal: ${g.text} (${fmt(Math.min(goalValue(g), g.target))}/${fmt(g.target)})` : 'Every goal done. The king approves.';
   $('clock').style.width = `${Math.min(100, (time / DAY_LENGTH) * 100)}%`;
 }
 
@@ -167,7 +165,6 @@ export function report(r, leveled) {
     <div class="chart" aria-label="Profit by day">${S.history.map((h) => `<div><em>${fmt(h.profit)}</em><i class="${h.profit < 0 ? 'bad' : ''}" style="height:${Math.max(3, (Math.abs(h.profit) / top) * 74)}px"></i><span>Day ${h.day}</span></div>`).join('')}</div></div>
     ${items.length ? `<div class="sold">${items.slice(0, 6).map(([id, c]) => `<figure><img src="${ui.thumbs[id]}" alt="${ITEMS[id].name}"><figcaption>${c}</figcaption></figure>`).join('')}</div>` : ''}
     <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}
-    ${r.goals.map((g) => `<p><b>Goal done:</b> ${g.text}. You earned ${coin}${g.gold}</p>`).join('')}
     ${r.restocked ? `<p>Your stocker put out ${r.restocked} goods for ${coin}${fmt(r.restockCost)}.</p>` : ''}
     ${r.gift ? `<p>Your aunt heard it was a hard day and sent ${r.gift} gold.</p>` : ''}
     ${leveled ? `<h3>Your shop is now level ${leveled}: ${TITLES[leveled - 1]}</h3><div class="soon">${[...Object.entries(ITEMS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level > r.levelBefore && d.level <= leveled).map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : ''}
