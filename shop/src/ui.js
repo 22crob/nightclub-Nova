@@ -205,7 +205,7 @@ export function heroCard() {
     el.innerHTML = `<div class="who"><img src="${ui.thumbs['hero' + k]}" alt=""><div><h2>${fullName(k)}</h2><p>${heroOf(k).wins ? '“Back again! Fill my pack, and I’ll fill your purse.”' : '“I have courage, but no coin. Lend me some gear, and half the treasure is yours.”'}</p>${heroOf(k).armor ? `<span class="good">Wears ${armorName(heroOf(k).armor)}, +${ARMOR[heroOf(k).armor.id].help}%</span>` : ''}</div></div>
       <h3>Where to?</h3><div class="places">${Object.entries(PLACES).map(([q, d]) => {
         const ok = unlocked(d);
-        return `<button type="button" class="place${q === place ? ' on' : ''}" data-act="where" data-arg="${q}" data-k="where${q}"${ok ? '' : ' disabled'}><b>${d.name}</b><span>${ok ? `${days(d.days)}, ${coin}${d.gold[0]} to ${fmt(d.gold[1])} for you` : `Level ${d.level}`}</span></button>`;
+        return `<button type="button" class="place${q === place ? ' on' : ''}" data-act="where" data-arg="${q}" data-k="where${q}"${ok ? '' : ' disabled'}><b>${d.name}</b><span>${ok ? `${days(d.days)}, ${coin}${fmt(d.gold[0])} to ${fmt(d.gold[1])} for you` : `Level ${d.level}`}</span></button>`;
       }).join('')}</div><p class="dim">${p.about}</p>
       <h3>What should they bring you?</h3><div class="places seek">
         <button type="button" class="place${c.plan ? '' : ' on'}" data-act="seek" data-arg="" data-k="seek" aria-pressed="${!c.plan}"><b>Materials</b>${Object.entries(p.mats).map(([m, [a, b]]) => `<span class="got"><img src="${ui.thumbs[m]}" alt="">${a} to ${b} ${matName(m, 2)}, you have ${matCount(m)}</span>`).join('')}</button>

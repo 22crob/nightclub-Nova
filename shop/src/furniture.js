@@ -6,6 +6,7 @@ import { ITEMS, FURNITURE } from './data.js';
 import { makeArm } from './arms.js';
 import { DECOR, GLOW } from './decor.js';
 import { suit } from './armor.js';
+import './magma.js';
 import { moving } from './motion.js';
 
 const WOOD = 0x8a5233, DARK = 0x5a3424, LIGHT = 0xb67a48, STONE = 0x8a8796, IRON = 0x4c4f5e, BRASS = 0xd9a441;
@@ -285,7 +286,7 @@ const BUILD = {
 const LIGHT_OF = {
   candles: [0, 2.2, 0.3, 12, 7, 0xffa04a], orb: [0, 2, 0.2, 8, 5, 0x9a6bff],
   cauldron: [0, 2, 0, 9, 5, 0x5cff7a], forge: [-0.75, 1, 1.1, 26, 8, 0xff7a2e],
-  rootbound: [0, 1.7, 1, 5, 4, 0xffc45a], watchrobe: [0, 1.6, 1.3, 9, 5, 0x9a4dff], dragonscale: [0, 1.8, 1.1, 6, 4, 0xff7a2a], hearth: [0, 1.2, 1.1, 34, 11, 0xff7a2e],
+  rootbound: [0, 1.7, 1, 5, 4, 0xffc45a], watchrobe: [0, 1.6, 1.3, 9, 5, 0x9a4dff], dragonscale: [0, 1.8, 1.1, 6, 4, 0xff7a2a], magmaheart: [0, 1.5, 1.3, 11, 5, 0xff5a1a], hearth: [0, 1.2, 1.1, 34, 11, 0xff7a2e],
 };
 export const lightOf = (type) => LIGHT_OF[type] ?? GLOW[type];
 

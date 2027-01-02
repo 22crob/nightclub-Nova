@@ -1,8 +1,9 @@
-// Proposed top armor set: Magmaheart. The body underneath is molten, and plates of cooled
+// The top armor set: Magmaheart, and its materials. The body underneath is molten, and plates of cooled
 // black scale lie over it with gaps between them, so every crack glows.
 import * as THREE from 'three';
-import { Bucket, rnd } from '../src/build.js';
-import { glow, limb, horn, curve, lay, ball, lathe } from '../src/armor.js';
+import { Bucket, rnd } from './build.js';
+import { SUITS, PARTS, glow, limb, horn, curve, lay, ball, lathe } from './armor.js';
+import { moving } from './motion.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const COAL = [0x131114, 0x1b181c, 0x252126, 0x171518], ROOT = 0x4a2a1e;
@@ -20,13 +21,16 @@ function crust(b, { y0, y1, rows, r, size, flat = 1, x = 0, z = 0, gap = 1.68, s
     }
   }
 }
-function tongue(b, x, y, z, h, w, lean = 0, back = 0) { // one lick of fire
-  b.add(new THREE.LatheGeometry([[0, 0], [w, h * 0.22], [w * 0.8, h * 0.45], [w * 0.3, h * 0.78], [0, h]].map((p) => new THREE.Vector2(...p)), 6), 0xffffff, x, y, z, back, 0, lean);
+const own = (g, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); moving.add(o); return o; };
+function tongue(g, m, x, y, z, h, w, lean = 0, back = 0) { // one lick of fire, flickering
+  const o = own(g, new THREE.LatheGeometry([[0, 0], [w, h * 0.22], [w * 0.8, h * 0.45], [w * 0.3, h * 0.78], [0, h]].map((p) => new THREE.Vector2(...p)), 6), m, x, y, z), p = rnd(0, 9);
+  o.rotation.set(back, 0, lean);
+  o.userData.tick = (t) => { const k = Math.sin(t * 9 + p) * 0.1 + Math.sin(t * 14.3 + p * 2) * 0.08; o.scale.set(1 - k * 0.6, 1 + k, 1 - k * 0.6); o.rotation.z = lean + Math.sin(t * 5 + p) * 0.06; };
 }
 
-export function magma(g) {
+SUITS.magmaheart = (g) => {
   const b = new Bucket(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, flatShading: true }));
-  const lava = new Bucket(glow(1.9, 0.13, 0.002)), hot = new Bucket(glow(2.5, 0.34, 0.008)), white = new Bucket(glow(3, 1.25, 0.12));
+  const lava = new Bucket(glow(1.9, 0.13, 0.002)), hot = new Bucket(glow(2.5, 0.34, 0.008)), white = new Bucket(glow(3, 1.25, 0.12)), LAVA = lava.material, HOT = hot.material;
   // a slab of basalt, cracked open
   b.cyl(0.7, 0.8, 0.16, 0x231f26, 0, 0.08, 0, 10);
   lava.cyl(0.66, 0.66, 0.03, 0xffffff, 0, 0.17, 0, 10);
@@ -66,7 +70,7 @@ export function magma(g) {
     }
     for (let i = 0; i < 6; i++) { const a = (i / 6) * 2 * PI + 0.1, c = Math.cos(a), s = Math.sin(a); horn(b, [at(c * 0.33, 0, s * 0.33).toArray(), at(c * 0.43, 0.06, s * 0.43).toArray(), at(c * 0.5, 0.19, s * 0.5).toArray()], 0.06, 0x141216, 0.006, 5); }
     const up = at(0, 0.3, 0);
-    tongue(hot, up.x, up.y, up.z, 0.34, 0.075, tilt * 0.4); tongue(lava, up.x + k * 0.06, up.y - 0.02, up.z - 0.03, 0.24, 0.06, tilt * 1.5); tongue(lava, up.x - k * 0.05, up.y, up.z + 0.04, 0.2, 0.05, -tilt * 0.5);
+    tongue(g, HOT, up.x, up.y, up.z, 0.34, 0.075, tilt * 0.4); tongue(g, LAVA, up.x + k * 0.06, up.y - 0.02, up.z - 0.03, 0.24, 0.06, tilt * 1.5); tongue(g, LAVA, up.x - k * 0.05, up.y, up.z + 0.04, 0.2, 0.05, -tilt * 0.5);
   }
   // the molten body under its crust, open at the chest
   lava.add(lathe([[0, 0], [0.36, 0], [0.33, 0.24], [0.43, 0.66], [0.4, 0.9], [0.2, 1.02], [0, 1.02]], 14).scale(1, 1, 0.84), 0xffffff, 0, 1.36, 0);
@@ -75,7 +79,8 @@ export function magma(g) {
   for (let i = 0; i < 7; i++) { const a = (i / 7) * 2 * PI; lay(b, HEX, 0.2, coal(), V(Math.sin(a) * 0.38, 1.27, Math.cos(a) * 0.33), V(Math.sin(a), 0.05, Math.cos(a)), 0.32); } // a skirt of big slabs
   // the magma heart, held by charred roots
   ball(b, 0.25, 0.27, 0.09, 0x141216, 0, 2.01, 0.34, 1);
-  white.add(new THREE.IcosahedronGeometry(0.125, 0).scale(1, 1.25, 0.75), 0xffffff, 0, 2.01, 0.45);
+  const heart = own(g, new THREE.IcosahedronGeometry(0.125, 0).scale(1, 1.25, 0.75), white.material, 0, 2.01, 0.45);
+  heart.userData.tick = (t) => heart.scale.setScalar(1 + Math.max(0, Math.sin(t * 2.6)) ** 6 * 0.18); // it beats
   hot.add(new THREE.TorusGeometry(0.17, 0.02, 5, 9), 0xffffff, 0, 2.01, 0.42);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * 2 * PI + 0.2, c = Math.cos(a), s = Math.sin(a), n = i % 2 ? 0.05 : -0.05;
@@ -95,7 +100,7 @@ export function magma(g) {
     for (const [x, y] of [[0.43, 2.735], [0.53, 2.84], [0.55, 2.96]]) lava.add(new THREE.TorusGeometry(0.062 - (y - 2.7) * 0.11, 0.011, 4, 8), 0xffffff, k * x, y, 0.05 + (y - 2.73) * 0.17, PI / 2, k * (0.9 - (y - 2.7) * 3), 0);
   }
   for (let i = 0; i < 9; i++) { const a = ((i - 4) / 9) * 2 * PI, h = i === 4 ? 0.42 : 0.3 - Math.abs(i - 4) * 0.025, c = Math.sin(a), d = Math.cos(a); horn(b, [[c * 0.23, 2.86, d * 0.23], [c * 0.27, 2.9 + h * 0.5, d * 0.27], [c * 0.25, 2.9 + h, d * 0.25]], 0.055, 0x141216, 0.005, 4); }
-  tongue(hot, 0, 2.95, -0.03, 0.5, 0.12); tongue(lava, 0.1, 2.93, -0.08, 0.36, 0.08, -0.25); tongue(lava, -0.1, 2.93, -0.08, 0.38, 0.08, 0.25); tongue(lava, 0, 2.93, 0.08, 0.28, 0.07, 0, 0.15);
+  tongue(g, HOT, 0, 2.95, -0.03, 0.5, 0.12); tongue(g, LAVA, 0.1, 2.93, -0.08, 0.36, 0.08, -0.25); tongue(g, LAVA, -0.1, 2.93, -0.08, 0.38, 0.08, 0.25); tongue(g, LAVA, 0, 2.93, 0.08, 0.28, 0.07, 0, 0.15);
   // the cloak: a lava flow, crusting over as it falls
   const wide = (k) => 0.36 + k * 0.28, deep = (k) => -0.33 - Math.sin(k * 1.9) * 0.2;
   const v = [], idx = [], N = 12;
@@ -106,11 +111,12 @@ export function magma(g) {
   g.add(lining);
   for (let j = 0; j < 13; j++) { const k = (j + 0.3) / 13, n = 4 + Math.round(k * 2); for (let i = 0; i < n; i++) { const u = ((i + 0.5 + (j % 2 ? 0.22 : -0.22)) / n) * 2 - 1; if (Math.abs(u) > 1) continue; lay(b, i % 2 ? HEX : FIVE, (0.103 + k * 0.014) * rnd(0.96, 1.08), coal(), V(u * wide(k), 2.28 - k * 1.95, deep(k) + u * u * 0.13 - 0.02), V(u * 0.35, 0.1, -1), 0.05, V(0, 1, 0), rnd(-0.18, 0.18)); } }
   // bits of burning rock drifting up
-  for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.8 + (i % 4) * 0.1; (i % 3 ? lava : hot).add(new THREE.TetrahedronGeometry(0.022 + (i % 3) * 0.012), 0xffffff, Math.sin(a) * r, 0.7 + i * 0.21, Math.cos(a) * r * 0.75, i, i * 2, 0); }
+  for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 0.8 + (i % 4) * 0.1; const o = own(g, new THREE.TetrahedronGeometry(0.022 + (i % 3) * 0.012), i % 3 ? LAVA : HOT, Math.sin(a) * r, 0.7 + i * 0.21, Math.cos(a) * r * 0.75); o.rotation.set(i, i * 2, 0);
+    o.userData.tick = (t) => { const k = (i / 12 + t * 0.09) % 1; o.position.y = 0.4 + k * 2.9; o.rotation.y = t * 1.5 + i; o.scale.setScalar(Math.min(1, k * 6, (1 - k) * 3)); }; }
   for (const q of [b, lava, hot, white]) q.build(g, q === b);
-}
+};
 
-export const PARTS = {
+Object.assign(PARTS, {
   hscale(g) { const b = new Bucket(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.2, flatShading: true })), l = new Bucket(glow(1.9, 0.13, 0.002));
     const pts = [[0, -0.95], [0.55, -0.35], [0.62, 0.35], [0, 0.65], [-0.62, 0.35], [-0.55, -0.35]], mid = [0.05, -0.05];
     l.add(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * 0.97, y * 0.97))), { depth: 0.1, bevelEnabled: false }), 0xffffff, 0, 0, 0);
@@ -119,4 +125,4 @@ export const PARTS = {
   core(g) { const b = new Bucket(), w = new Bucket(glow(2.3, 0.5, 0.02)), l = new Bucket(glow(1.9, 0.13, 0.002)); w.add(new THREE.IcosahedronGeometry(0.5, 1), 0xffffff, 0, 0, 0); l.add(new THREE.IcosahedronGeometry(0.56, 0), 0xffffff, 0, 0, -0.08);
     const ico = new THREE.IcosahedronGeometry(0.66, 1).getAttribute('position'); for (let i = 0; i < ico.count; i += 3) { const d = V(0, 0, 0); for (let j = 0; j < 3; j++) d.add(V(ico.getX(i + j), ico.getY(i + j), ico.getZ(i + j))); d.normalize(); if (d.dot(V(0.2, 0.15, 0.95)) > 0.8) continue; lay(b, FIVE, 0.17, COAL[(i / 3) % 4], d.clone().multiplyScalar(0.58), d, 0); }
     b.build(g); w.build(g); l.build(g); },
-};
+});

@@ -223,6 +223,9 @@ export const PLACES = {
     fee: 150, mats: { silk: [3, 5], eyeball: [2, 3] }, finds: ['skull', 'tomes', 'armor'], find: 0.35, about: 'The dead are restless, and they own jewelry.' },
   peak: { name: 'Dragon’s Peak', level: 5, days: 3, base: -25, gold: [900, 1600], fame: 60, grim: 0.45, likes: ['dragon', 'hero', 'siege', 'greataxe', 'fire', 'life', 'staff', 'might', 'grave', 'frost', 'storm'],
     fee: 500, mats: { dscale: [3, 5] }, finds: ['drake'], find: 0.5, about: 'One dragon. A mountain of gold. Good luck.' },
+  // so hard that a hero needs armor from your forge to have a fair chance
+  deep: { name: 'The Burning Deep', level: 7, days: 4, base: -65, gold: [2200, 3600], fame: 130, grim: 0.5, likes: ['frost', 'storm', 'life', 'dragon', 'grave', 'hero', 'feather'],
+    mats: { hscale: [3, 5], core: [2, 3] }, finds: [], find: 0, about: 'Where the dragons are afraid to go. Send nobody without good armor.' },
 };
 // {g} is the gear that mattered most, {n} the hero.
 export const TALES = {
@@ -241,15 +244,21 @@ export const TALES = {
     hurt: ['“I saw the dragon. The dragon saw me. Your {g} melted.”', '“I rolled all the way down the mountain. I am alive. Mostly.”'],
     lost: ['“The whole peak was on fire last night. {n} was up there.”', '“I found one boot on the mountain, still smoking. It was {n}’s.”'],
   },
+  deep: {
+    win: ['“The floor was lava. I mean it. The FLOOR was LAVA. Your {g} got me across.”', '“Something huge was asleep down there. I took what I could carry, and I did not wake it.”', '“My boots melted. My eyebrows are gone. Best day of my life.”'],
+    hurt: ['“I got as far as the gate. The gate was on fire. So was your {g}.”', '“It was too hot to breathe. I grabbed one thing and ran.”'],
+    lost: ['“The ground shook for an hour last night. {n} was down there.”', '“The Deep gave back a helmet, and nothing else. It was {n}’s.”'],
+  },
 };
 
 // Materials only heroes can find, and the armor a blacksmith makes from them.
 // worth: a fair price. help: points of chance for the hero who wears it. fans: who comes to buy.
-export const MATS = { heartroot: 'Heartroot', bark: 'Ironbark', silk: 'Ghost silk', eyeball: 'Watcher eye', dscale: 'Dragon scale' };
+export const MATS = { heartroot: 'Heartroot', bark: 'Ironbark', silk: 'Ghost silk', eyeball: 'Watcher eye', dscale: 'Dragon scale', hscale: 'Hardened scale', core: 'Magma core' };
 export const ARMOR = {
   rootbound: { name: 'Rootbound', level: 3, needs: { heartroot: 8, bark: 4 }, fee: 60, worth: 900, charm: 30, help: 12, fans: 'RH', about: 'Druid armor, grown around a living heart.' },
   watchrobe: { name: 'Watcher’s Robe', level: 4, needs: { eyeball: 6, silk: 6 }, fee: 180, worth: 2200, charm: 45, help: 18, fans: 'M', about: 'A mage’s robe with six eyes. They never blink at once.' },
   dragonscale: { name: 'Red Dragonscale', level: 5, needs: { dscale: 10, heartroot: 4 }, fee: 450, worth: 5200, charm: 70, help: 26, fans: 'KB', about: 'A knight’s armor of overlapping scales, wings and all.' },
+  magmaheart: { name: 'Magmaheart', level: 7, needs: { hscale: 20, heartroot: 17, core: 12 }, fee: 1500, worth: 15000, charm: 120, help: 36, fans: 'KB', about: 'Black rock over living fire. Its heart still beats.' },
 };
 export const MASTER = 1.25, BUYER = 0.6; // what masterwork adds to the worth, and a buyer's chance a day
 for (const [id, a] of Object.entries(ARMOR)) FURNITURE[id] = { name: a.name, made: id, w: 2, d: 1, charm: a.charm, cost: 0, tall: 3.1, scale: 0.85 };

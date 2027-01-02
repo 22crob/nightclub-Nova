@@ -422,7 +422,7 @@ async function robot() {
           if (go) { act.meet(); act.where(go[0]); const pl = __shop.heroes.plansAt(go[0]).find((id) => __shop.heroes.canSeek(id, go[0])); if (pl && S.gold > data.PLACES[go[0]].fee * 4 && S.day % 2) act.seek(pl); go[1].forEach(act.pack); act.sendhero(); } else act.nothero();
         }
  if (ui.phase === 'closing') late += 0.08; }
-      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late), hero: `${log.loot}/-${log.gear}`, armor: `${log.armor}+${S.armory.length}`, mats: Object.values(S.mats).join(','), plans: Object.values(S.plans).join('') };
+      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, trade: S.history.at(-1)?.profit - log.loot + log.gear + log.search - log.armor, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, back: `${S.stockroom}:${__shop.storeCount()}`, late: Math.round(late), hero: `${log.loot}/-${log.gear}`, armor: `${log.armor}+${S.armory.length}`, mats: Object.values(S.mats).join(','), plans: Object.values(S.plans).join('') };
       act.nextDay();
       if (ui.card) act.closetale();
       return out;
@@ -431,7 +431,7 @@ async function robot() {
   }
   console.table(book);
   assert(book.at(-1).lv >= 3, 'the shop should grow');
-  assert(book.slice(3).every((b) => b.profit > 0), 'a sensible shop should make money');
+  assert(book.slice(3).every((b) => b.trade > 0), 'a sensible shop should make money, whatever its heroes lose');
   await page.evaluate(() => { __shop.act.close(); __shop.act.open(); for (let i = 0; i < 1100; i++) __shop.step(0.05); });
   await snap('grown', 0.95);
   await page.setViewportSize({ width: 390, height: 800 });
@@ -777,7 +777,62 @@ async function plans() {
   await browser.close();
 }
 
-const all = { plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
+// The top tier: the Burning Deep and Magmaheart.
+async function magma() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  const gate = await get(() => {
+    const { S, act, step, shop, heroes } = __shop;
+    Object.assign(S, { fame: 1700, gold: 20750, room: 1, music: false, floor: 'slate', wall: 'sea', stockroom: 1, storeDoor: 3, plans: { frost: 2 }, store: { frost: 9, hero: 9, dragon: 9, life: 9 } });
+    act.room();
+    const early = heroes.sendOff('K', 'deep', ['hero']);
+    S.fame = 1900;
+    const gear = ['frost', 'hero', 'life'], bare = heroes.odds('K', 'deep', gear), h = heroes.heroOf('K');
+    h.armor = { id: 'dragonscale', fine: false }; const worn = heroes.odds('K', 'deep', gear);
+    h.wins = 5; const famous = heroes.odds('K', 'deep', gear);
+    act.buy('heal', 8); act.close(); act.open();
+    for (let i = 0; i < 900 && !shop.asker; i++) step(0.05);
+    act.meet(); act.where('deep');
+    return { early, bare, worn, famous };
+  });
+  assert(!gate.early && gate.bare < 45 && gate.worn >= 50 && gate.famous >= 70, 'armor makes the Deep possible: ' + JSON.stringify(gate));
+  await snap('deep_card');
+  const won = await get(() => {
+    const { S, act, step, ui, heroes } = __shop;
+    act.closetale();
+    if (!heroes.sendOff('K', 'deep', ['frost', 'hero', 'life'])) throw new Error('not sent');
+    const was = { ...S.mats }; Object.assign(heroes.heroOf('K').trip, { end: 'win', back: S.day });
+    for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+    act.buy('heal', 5); act.close(); act.open();
+    for (let i = 0; i < 2400 && !ui.card; i++) step(0.05);
+    return [S.mats.hscale - (was.hscale ?? 0), S.mats.core - (was.core ?? 0)];
+  });
+  assert(won[0] >= 3 && won[0] <= 5 && won[1] >= 2 && won[1] <= 3, 'both materials come home: ' + won);
+  await snap('deep_tale');
+  const made = await get(() => {
+    const { S, act, step, ui, charm, forge } = __shop;
+    for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+    act.place('forge'); Object.assign(__shop.hold.rec, { x: __shop.room().w - 1.5, z: 1 }); __shop.hold.problem = __shop.whyNot(__shop.room(), S.furniture, __shop.hold.rec); const at = __shop.hold.problem; act.drop();
+    S.staff.smith = 1; S.mats = { hscale: 20, heartroot: 17, core: 11 };
+    const short = forge.whyNotMake('magmaheart'); S.mats.core = 12;
+    act.make('magmaheart'); S.day = S.craft.done - 1;
+    act.buy('heal', 5); act.close(); act.open();
+    for (let i = 0; i < 9000 && ui.phase !== 'prep'; i++) { if (ui.card) act.closetale(); if (ui.phase === 'report') act.nextDay(); else step(0.05); }
+    const card = ui.card?.type, before = charm();
+    act.suitshow(); Object.assign(__shop.hold.rec, { x: 6, z: 4.5 }); __shop.hold.problem = __shop.whyNot(__shop.room(), S.furniture, __shop.hold.rec); const spot = __shop.hold.problem; act.drop();
+    const g = __shop.pieces.get(S.furniture.find((f) => f.type === 'magmaheart')), moves = []; g.traverse((o) => { if (o.userData.tick) moves.push(o); });
+    const look = () => moves.map((o) => o.position.y.toFixed(3) + o.scale.y.toFixed(3)).join(); const a = look(); step(0.4); __shop.draw();
+    return { at, short, left: Object.values(S.mats).join(), card, spot, charm: charm() - before, moving: moves.length > 15 && a !== look() };
+  });
+  assert.deepEqual(made, { at: null, short: 'Needs more materials', left: '0,0,0', card: 'armor', spot: null, charm: 120, moving: true });
+  await get(() => __shop.act.close());
+  await snap('magma_shop', 0.5);
+  await get(() => { const { S, act } = __shop; S.mats = { hscale: 8, heartroot: 17, core: 5 }; document.querySelector('#forge').click(); document.querySelector('.suit:last-of-type').scrollIntoView({ block: 'end' }); });
+  await snap('magma_panel', 0);
+  await browser.close();
+}
+
+const all = { magma, plans, forge, heroes, player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));
