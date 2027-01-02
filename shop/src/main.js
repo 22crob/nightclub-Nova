@@ -8,11 +8,11 @@ import { loadModels } from './models.js';
 import { Music, Band, TUNES } from './music.js';
 import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
-import { Nav, whyNot, findDoor, footprint, toFloor } from './walk.js';
+import { Nav, whyNot, findDoor, hangSpot, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
 import { makeHerb } from './herbs.js';
-import { STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots } from './state.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, displays, brew, brewsLeft, putOut, storeCount, storeSpace, freeSlots, setDone, charm } from './state.js';
 import { ui, render, hud, nearText, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,7 +41,7 @@ scene.add(hemi, sun, sun.target);
 
 // A fixed set of lamps, handed out to whatever glows. (Changing how many
 // lights exist makes the browser rebuild every material, which stutters.)
-const lamps = Array.from({ length: 9 }, () => {
+const lamps = Array.from({ length: 11 }, () => {
   const l = new THREE.PointLight(0xff9a45, 0, 10, 1.7);
   l.userData = { power: 0, t: Math.random() * 9 };
   scene.add(l);
@@ -89,6 +89,8 @@ function lookAtShop() {
   controls.target.set((w + more) / 2, 0.9, d / 2 - more * 0.12);
   controls.maxTargetRadius = (w + more + d) / 3;
   controls.cursor.copy(controls.target);
+  scene.fog.near = Math.max(30, far + 12); // mist starts behind the shop, however big it is
+  scene.fog.far = scene.fog.near + 40;
   camera.position.copy(controls.target).add(new THREE.Vector3(0.52, 0.52, 0.66).normalize().multiplyScalar(far));
 }
 
@@ -243,7 +245,7 @@ function rebuildRoom() {
   shell?.remove();
   shell = buildRoom(scene, room(), WALLS[S.wall].color, FLOORS[S.floor]);
 }
-function pose(g, rec) { g.position.set(rec.x, 0, rec.z); g.rotation.y = (rec.rot * Math.PI) / 2; }
+function pose(g, rec) { g.position.set(rec.x, FURNITURE[rec.type].y ?? 0, rec.z); g.rotation.y = (rec.rot * Math.PI) / 2; }
 function arrange() { // match the scene to the records
   for (const [rec, g] of pieces) if (!S.furniture.includes(rec)) { dispose(g); pieces.delete(rec); }
   for (const rec of S.furniture) {
@@ -260,11 +262,12 @@ function placeLamps() {
   const { w, d, back } = room(), list = shell.sconces.map((x) => [x, 3.5, 1.1, 20, 9, 0xff9a45]);
   if (back) list.push([w + back.w / 2, 3.9, back.d / 2, 34, 9, 0xffb877]);
   list.push([w * 0.5, 5.4, d * 0.75, 30 + w * 1.6, 9 + w * 0.4, 0xffc690], [-2.6, 3.4, 6.4, 24, 9, 0xff9a45]);
-  for (const f of S.furniture) {
+  // the brightest pieces get the lamps that are left
+  const lit = S.furniture.filter((f) => lightOf(f.type)).sort((a, b) => lightOf(b.type)[3] - lightOf(a.type)[3]);
+  for (const f of lit) {
     const l = lightOf(f.type);
-    if (!l) continue;
     const p = toFloor(f, l[0], l[2]);
-    list.push([p.x, l[1], p.z, l[3], l[4], l[5]]);
+    list.push([p.x, l[1] + (FURNITURE[f.type].y ?? 0), p.z, l[3], l[4], l[5]]);
   }
   lamps.forEach((l, i) => {
     const q = list[i];
@@ -281,9 +284,14 @@ scene.add(mark);
 function showMark(rec, color) {
   mark.visible = !!rec;
   if (!rec) return;
-  const [w, d] = footprint(rec);
-  mark.scale.set(w, 1, d);
-  mark.position.set(rec.x, 0.07, rec.z);
+  const [w, d] = footprint(rec), def = FURNITURE[rec.type];
+  if (def.wall) { // light up the stretch of wall it takes
+    mark.scale.set(rec.rot ? 0.02 : w, 2.9 / 0.02, rec.rot ? d : 0.02);
+    mark.position.set(rec.rot ? 0.06 : rec.x, 2.9, rec.rot ? rec.z : 0.06);
+  } else {
+    mark.scale.set(w, 1, d);
+    mark.position.set(rec.x, 0.07, rec.z);
+  }
   mark.material.color.set(color);
 }
 function others() { return S.furniture.filter((f) => f !== hold?.from); }
@@ -301,7 +309,8 @@ function takeInHand(type, from) {
   const group = from ? pieces.get(from) : buildPiece(type);
   if (!from) scene.add(group);
   hold = { rec, from, group };
-  if (!from) { // start somewhere it fits, close to the middle
+  if (!from && FURNITURE[type].wall) Object.assign(rec, hangSpot(room(), others(), { ...rec, rot: 0 }) ?? { z: 0 });
+  else if (!from) { // start somewhere it fits, close to the middle
     const { w, d } = room(), spots = [];
     for (let x = 0.5; x < w; x += 0.5) for (let z = 0.5; z < d; z += 0.5) spots.push([x, z]);
     spots.sort((a, b) => Math.hypot(a[0] - w / 2, a[1] - d / 2) - Math.hypot(b[0] - w / 2, b[1] - d / 2));
@@ -322,7 +331,7 @@ function letGo() {
 }
 function putDown() {
   if (!hold || hold.problem) return;
-  const { rec, from, group } = hold;
+  const { rec, from, group } = hold, set = FURNITURE[rec.type].set, had = set && setDone(set);
   if (from) Object.assign(from, { x: rec.x, z: rec.z, rot: rec.rot });
   else {
     const cost = FURNITURE[rec.type].cost;
@@ -337,6 +346,19 @@ function putDown() {
   showMark(null);
   actionBar(null);
   changed();
+  if (set && !had && setDone(set)) toast(`${SETS[set].name} complete! Your shop gains ${SETS[set].charm} extra charm.`);
+}
+// When the back wall gets longer its windows move, so move what hangs there too.
+function rehang() {
+  let back = 0;
+  for (const rec of S.furniture.filter((f) => FURNITURE[f.type].wall)) {
+    const rest = S.furniture.filter((f) => f !== rec);
+    if (!whyNot(room(), rest, rec)) continue;
+    const p = hangSpot(room(), rest, rec);
+    if (p) Object.assign(rec, p);
+    else { S.furniture = rest; S.gold += FURNITURE[rec.type].cost; back++; }
+  }
+  return back;
 }
 function pick(rec) {
   picked = rec;
@@ -349,10 +371,31 @@ const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 
 function aim(e) { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); }
 function follow(e) {
   aim(e);
+  if (FURNITURE[hold.rec.type].wall) { followWall(); return; }
   if (!ray.ray.intersectPlane(floor, spot)) return;
   const { w, d } = room(), [fw, fd] = footprint(hold.rec), snap = (x, max, s) => Math.max(s / 2, Math.min(max - s / 2, Math.round(x * 2) / 2));
   const x = snap(spot.x, w, fw), z = snap(spot.z, d, fd);
   if (x !== hold.rec.x || z !== hold.rec.z) { hold.rec.x = x; hold.rec.z = z; updateHold(); }
+}
+// Along whichever wall you point at; over the floor, the wall nearest to there.
+const sides = [new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(1, 0, 0), 0)];
+function followWall() {
+  const size = room(), rec = hold.rec, half = FURNITURE[rec.type].w / 2;
+  let rot = -1, far = Infinity, at = 0;
+  for (const r of [0, 1]) {
+    if (!shell.sees(r) || !ray.ray.intersectPlane(sides[r], spot)) continue;
+    const t = r ? spot.z : spot.x, dist = spot.distanceTo(camera.position);
+    if (spot.y < 0 || spot.y > 5 || t < -0.3 || t > (r ? size.d : size.w) + 0.3 || dist > far) continue;
+    [rot, far, at] = [r, dist, t];
+  }
+  if (rot < 0) {
+    if (!ray.ray.intersectPlane(floor, spot)) return;
+    rot = spot.x < spot.z ? 1 : 0;
+    at = rot ? spot.z : spot.x;
+  }
+  at = Math.max(half, Math.min((rot ? size.d : size.w) - half, Math.round(at * 8) / 8));
+  Object.assign(rec, { rot, x: rot ? 0 : at, z: rot ? at : 0 });
+  updateHold();
 }
 let down = null;
 const canvas = renderer.domElement;
@@ -364,13 +407,21 @@ canvas.addEventListener('pointerup', (e) => {
   if (ui.phase !== 'prep') return;
   if (hold) { follow(e); if (e.pointerType === 'mouse') putDown(); return; }
   aim(e);
-  const hit = ray.intersectObjects([...pieces.values()], true)[0];
+  const hit = ray.intersectObjects([...pieces.values()].filter((g) => g.visible), true)[0];
   let o = hit?.object;
   while (o && !o.userData.rec) o = o.parent;
   pick(o?.userData.rec ?? null);
 });
 
 function turn() {
+  const rec = hold?.rec ?? picked;
+  if (rec && FURNITURE[rec.type].wall) { // over to the other wall
+    const p = hangSpot(room(), S.furniture.filter((f) => f !== picked && f !== hold?.from), rec, [rec.rot ? 0 : 1]);
+    if (!p) { toast('No room for it on the other wall.'); return; }
+    Object.assign(rec, p);
+    if (hold) updateHold(); else { changed(); pick(picked); }
+    return;
+  }
   if (hold) { hold.rec.rot = (hold.rec.rot + 1) % 4; updateHold(); return; }
   if (!picked) return;
   const next = { ...picked, rot: (picked.rot + 1) % 4 };
@@ -456,7 +507,7 @@ const act = {
   sell() { const r = picked; pick(null); sellFurniture(r); changed(); },
   wall: (k) => paint('wall', WALLS, k),
   floor: (k) => paint('floor', FLOORS, k),
-  room() { if (ROOMS[S.room + 1] && pay(ROOMS[S.room + 1].cost)) { S.room++; rebuildRoom(); lookAtShop(); changed(); toast('The walls are moved and the paint is dry. Enjoy the space!'); } },
+  room() { if (ROOMS[S.room + 1] && pay(ROOMS[S.room + 1].cost)) { S.room++; const back = rehang(); rebuildRoom(); lookAtShop(); changed(); toast(back ? 'The shop is bigger! Something no longer fit on the walls, so you got its gold back.' : 'The walls are moved and the paint is dry. Enjoy the space!'); } },
   till() { if (S.till < 3 && pay(TILL.costs[S.till])) { S.till++; changed(); } },
   sign() { if (S.sign < 3 && pay(SIGN.costs[S.sign])) { S.sign++; changed(); } },
   speed() { ui.speed = { 1: 2, 2: 4, 4: 1 }[ui.speed]; render(); },
@@ -570,6 +621,7 @@ function draw() {
   light(shown);
   controls.update();
   shell.update(camera);
+  for (const [rec, g] of pieces) if (FURNITURE[rec.type].wall) g.visible = shell.sees(hold?.from === rec ? hold.rec.rot : rec.rot);
   for (const m of moving) m.userData.tick(t);
   for (const l of lamps) l.intensity = l.userData.power * glow * (1 + Math.sin(t * 8 + l.userData.t * 5) * 0.05);
   $('clock').style.width = `${Math.min(100, k * 100)}%`;
@@ -583,7 +635,7 @@ if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 if (gotRoom) { save(); toast('New: your stocker has a stockroom! Buy goods for it on the Stock page.'); }
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, hangSpot, charm, shell: () => shell, room, level, brewsLeft, storeCount, storeSpace, freeSlots, data: { SETS, STOCKROOM, HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;

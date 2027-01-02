@@ -8,6 +8,7 @@ const S = 0.5, PAD = 0.4;
 
 export function footprint(f) {
   const d = FURNITURE[f.type];
+  if (d.wall) return f.rot % 2 ? [d.out, d.w] : [d.w, d.out];
   return f.rot % 2 ? [d.d, d.w] : [d.w, d.d];
 }
 // A point given in the piece's own space, as a place on the floor.
@@ -32,7 +33,7 @@ export class Nav {
   constructor(room, furniture, tills = 1) {
     this.room = room;
     this.back = room.back;
-    this.solid = furniture.filter((f) => !FURNITURE[f.type].flat).map((f) => [f.x, f.z, ...footprint(f)]);
+    this.solid = furniture.filter((f) => !FURNITURE[f.type].flat && !FURNITURE[f.type].wall).map((f) => [f.x, f.z, ...footprint(f)]);
     this.nx = (room.w + (room.back?.w ?? 0) - STREET_X) / S + 1;
     this.nz = room.d / S + 1;
     this.ok = new Uint8Array(this.nx * this.nz); // walkable and reachable from the street
@@ -180,8 +181,53 @@ export class Nav {
   }
 }
 
+// ---- hanging things: on the back wall (rot 0, z 0) or the left wall (rot 1, x 0) ----
+export const backWindows = (w) => (w >= 12 ? [w / 4, (w * 3) / 4] : [w / 2]);
+export const sconceSpots = (w) => (w >= 12 ? [w / 4 - 1.5, (w * 3) / 4 + 1.5] : [w / 2 - 1.5, w / 2 + 1.5]);
+// the floor space under (or over) a piece: [left, right, back, front]
+function area(f) {
+  const [w, d] = footprint(f), hangs = FURNITURE[f.type].wall;
+  const x = hangs && f.rot === 1 ? w / 2 : f.x, z = hangs && f.rot === 0 ? d / 2 : f.z;
+  return [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+}
+const cross = (a, b) => a[0] < b[1] - 0.01 && b[0] < a[1] - 0.01 && a[2] < b[3] - 0.01 && b[2] < a[3] - 0.01;
+// a tall piece standing where something hangs (flat cloth and glass don't mind)
+const bumps = (hung, tall) => hung.out > 0.3 && (tall.tall ?? 0) > hung.low;
+function whyNotWall(room, others, f) {
+  const def = FURNITURE[f.type], left = f.rot === 1, at = left ? f.z : f.x, len = left ? room.d : room.w;
+  const a = at - def.w / 2, b = at + def.w / 2, hits = (c, half) => a < c + half - 0.01 && b > c - half + 0.01;
+  if (a < -0.01 || b > len + 0.01) return 'Off the end of the wall';
+  if (left && hits(DOOR.z, DOOR.half + 0.25)) return 'The door is in the way';
+  if (!left && backWindows(room.w).some((x) => hits(x, 1.1))) return 'A window is in the way';
+  if (!left && sconceSpots(room.w).some((x) => hits(x, 0.25))) return 'A lantern is in the way';
+  for (const o of others) {
+    const d = FURNITURE[o.type];
+    if (!cross(area(f), area(o))) continue;
+    if (d.wall) return 'Something already hangs there';
+    if (bumps(def, d)) return `The ${d.name.toLowerCase()} is too tall to go under it`;
+  }
+  return null;
+}
+// The nearest place on the walls where it can hang, trying its own wall first. Null if there is none.
+export function hangSpot(room, others, f, walls = [f.rot === 1 ? 1 : 0, f.rot === 1 ? 0 : 1]) {
+  for (const rot of walls) {
+    const len = rot ? room.d : room.w, want = rot === f.rot ? (rot ? f.z : f.x) : len / 2, all = [];
+    for (let t = 0; t <= len; t += 0.125) all.push(t);
+    all.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+    for (const t of all) {
+      const p = { rot, x: rot ? 0 : t, z: rot ? t : 0 };
+      if (!whyNotWall(room, others, { ...f, ...p })) return p;
+    }
+  }
+  return null;
+}
+
 // Why a piece can't go somewhere, or null if it can.
 export function whyNot(room, others, f) {
+  if (FURNITURE[f.type].wall) return whyNotWall(room, others, f);
+  const hung = others.find((o) => FURNITURE[o.type].wall && bumps(FURNITURE[o.type], FURNITURE[f.type]) && cross(area(o), area(f)));
+  if (hung) return `Too tall to go under the ${FURNITURE[hung.type].name.toLowerCase()}`;
+  others = others.filter((o) => !FURNITURE[o.type].wall);
   const [w, d] = footprint(f), flat = FURNITURE[f.type].flat;
   if (f.x - w / 2 < -0.01 || f.z - d / 2 < -0.01 || f.x + w / 2 > room.w + 0.01 || f.z + d / 2 > room.d + 0.01) return 'Outside the room';
   if (others.some((o) => !!FURNITURE[o.type].flat === !!flat && overlaps(o, f))) return 'Something is in the way';

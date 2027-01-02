@@ -1,6 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays } from './state.js';
+import { SETS, STOCKROOM, HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, storeCount, storeSpace, gaps, displays, setCount, setPieces, setDone } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -106,12 +106,14 @@ function buildPanel() {
     }).join('')}</div>`;
     body = `<h3>Walls</h3>${sw(WALLS, 'wall', S.wall)}<h3>Floor</h3>${sw(FLOORS, 'floor', S.floor)}<p class="note">Anything but the plain start adds 5 charm.</p>`;
   } else {
-    body = `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && (ui.buildCat === 'decor' ? f.charm : f.cat)).map(([k, f]) => {
+    const cards = (want) => `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && want(f)).map(([k, f]) => {
       const ok = unlocked(f);
       return `<button type="button" class="card" data-act="place" data-arg="${k}" data-k="place${k}"${!ok || S.gold < f.cost ? ' disabled' : ''}>
-        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : ''}`}</span>
+        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : f.wall ? ', wall' : ''}`}</span>
         <span>${ok ? coin + f.cost : `Level ${f.level}`}</span></button>`;
-    }).join('')}</div><p class="note">${ui.buildCat === 'decor'
+    }).join('')}</div>`;
+    body = (ui.buildCat !== 'decor' ? cards((f) => f.cat) : cards((f) => f.charm && !f.set) + Object.entries(SETS).map(([k, s]) =>
+      `<h3>${s.name}<span>${setCount(k)}/${setPieces(k).length} placed</span></h3><p class="note set">${setDone(k) ? `Complete: ${s.charm} extra charm.` : `Place all six for ${s.charm} extra charm.`}</p>${cards((f) => f.set === k)}`).join('')) + `<p class="note">${ui.buildCat === 'decor'
       ? 'Charm brings in more customers, and they pay more. Repeats of the same piece count for less.'
       : 'Tap a piece in the shop to move, turn or sell it.'}</p>`;
   }
@@ -183,10 +185,10 @@ export function actionBar(mode, rec, problem, paying) {
   el.hidden = !mode;
   if (!mode) return;
   const f = FURNITURE[rec.type];
-  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying ? `Costs ${f.cost} gold` : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
+  el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying ? `Costs ${f.cost} gold` : f.wall ? 'Slide it along a wall' : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
     + (mode === 'hold'
-      ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', 'Turn') + btn('cancel', 'Cancel')
-      : (f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
+      ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', f.wall ? 'Other wall' : 'Turn') + btn('cancel', 'Cancel')
+      : (f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', f.wall ? 'Other wall' : 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
 }
 
 export function toast(text) {

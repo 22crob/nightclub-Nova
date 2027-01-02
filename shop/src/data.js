@@ -70,24 +70,53 @@ export const CATS = { potion: 'Potions', weapon: 'Weapons', shield: 'Shields', m
 // w x d: floor size in tiles. Displays have a cat; decorations have charm.
 export const FURNITURE = {
   counter: { name: 'Counter', w: 3, d: 2, fixed: true },
-  shelf: { name: 'Potion shelf', w: 2, d: 1, cat: 'potion', level: 1, cost: 60 },
-  rack: { name: 'Weapon rack', w: 2, d: 1, cat: 'weapon', level: 1, cost: 70 },
-  shields: { name: 'Shield stand', w: 2, d: 1, cat: 'shield', level: 2, cost: 80 },
+  shelf: { name: 'Potion shelf', w: 2, d: 1, cat: 'potion', level: 1, cost: 60, tall: 2.95 },
+  rack: { name: 'Weapon rack', w: 2, d: 1, cat: 'weapon', level: 1, cost: 70, tall: 2.1 },
+  shields: { name: 'Shield stand', w: 2, d: 1, cat: 'shield', level: 2, cost: 80, tall: 2.5 },
   table: { name: 'Magic table', w: 2, d: 1, cat: 'magic', level: 2, cost: 90 },
   barrel: { name: 'Bow barrel', w: 1, d: 1, cat: 'long', level: 3, cost: 90 },
-  bigshelf: { name: 'Grand potion shelf', w: 3, d: 1, cat: 'potion', level: 3, cost: 240 },
-  bigrack: { name: 'Grand weapon wall', w: 3, d: 1, cat: 'weapon', level: 5, cost: 380 },
+  bigshelf: { name: 'Grand potion shelf', w: 3, d: 1, cat: 'potion', level: 3, cost: 240, tall: 3.2 },
+  bigrack: { name: 'Grand weapon wall', w: 3, d: 1, cat: 'weapon', level: 5, cost: 380, tall: 3.55 },
 
   plant: { name: 'Potted fern', w: 1, d: 1, charm: 3, level: 1, cost: 20 },
-  candles: { name: 'Candle stand', w: 1, d: 1, charm: 4, level: 1, cost: 30 },
+  candles: { name: 'Candle stand', w: 1, d: 1, charm: 4, level: 1, cost: 30, tall: 2.1 },
   rug: { name: 'Red rug', w: 3, d: 2, charm: 5, level: 1, cost: 40, flat: true },
   chest: { name: 'Treasure chest', w: 1, d: 1, charm: 6, level: 2, cost: 60 },
-  banner: { name: 'Banner', w: 1, d: 1, charm: 5, level: 2, cost: 45 },
+  banner: { name: 'Banner', w: 1, d: 1, charm: 5, level: 2, cost: 45, tall: 3.15 },
   bigrug: { name: 'Purple rug', w: 3, d: 3, charm: 9, level: 3, cost: 110, flat: true },
   orb: { name: 'Crystal ball', w: 1, d: 1, charm: 11, level: 3, cost: 140 },
   cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 2, cost: 150, brews: true },
-  hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380 },
-  statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600 },
+  hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380, tall: 3 },
+  statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600, tall: 3 },
+
+  // Matching sets. wall: hangs on a wall with its middle y up; out is how far it
+  // sticks out, low its bottom. tall (on any piece) is a height that could get in its way.
+  dummy: { name: 'Training dummy', set: 'armory', w: 1, d: 1, charm: 6, level: 2, cost: 80, scale: 0.82 },
+  crossed: { name: 'Crossed swords', set: 'armory', wall: true, w: 2, y: 2.9, out: 0.7, low: 2, charm: 7, level: 2, cost: 90 },
+  tapestry: { name: 'Royal tapestry', set: 'armory', wall: true, w: 2.2, y: 2.75, out: 0.25, low: 1.2, charm: 9, level: 3, cost: 160 },
+  anvil: { name: 'Anvil', set: 'armory', w: 1, d: 1, charm: 11, level: 4, cost: 220, scale: 0.8 },
+  armor: { name: 'Suit of armor', set: 'armory', w: 1, d: 1, charm: 16, level: 5, cost: 450, tall: 3.2 },
+  throne: { name: 'Throne', set: 'armory', w: 2, d: 2, charm: 30, level: 7, cost: 1200, tall: 3.3 },
+
+  herbs: { name: 'Drying herbs', set: 'witch', wall: true, w: 2.25, y: 2.9, out: 0.45, low: 2.1, charm: 4, level: 1, cost: 35 },
+  skull: { name: 'Skull and candles', set: 'witch', w: 1, d: 1, charm: 6, level: 2, cost: 70 },
+  raven: { name: 'Raven', set: 'witch', w: 1, d: 1, charm: 9, level: 3, cost: 130, tall: 2.5 },
+  shrooms: { name: 'Glowing mushrooms', set: 'witch', w: 1, d: 1, charm: 10, level: 3, cost: 170 },
+  tomes: { name: 'Spellbook case', set: 'witch', w: 2, d: 1, charm: 14, level: 4, cost: 300, tall: 3.3 },
+  moon: { name: 'Moon window', set: 'witch', wall: true, w: 2.45, y: 2.75, out: 0.25, low: 1.5, charm: 22, level: 6, cost: 700 },
+
+  bear: { name: 'Bearskin rug', set: 'hall', w: 3, d: 2, charm: 7, level: 2, cost: 75, flat: true },
+  kegs: { name: 'Ale kegs', set: 'hall', w: 2, d: 1, charm: 7, level: 2, cost: 90 },
+  brazier: { name: 'Fire basket', set: 'hall', w: 1, d: 1, charm: 9, level: 3, cost: 140, tall: 2.2 },
+  feast: { name: 'Feast table', set: 'hall', w: 3, d: 2, charm: 14, level: 4, cost: 320 },
+  wheel: { name: 'Candle wheel', set: 'hall', wall: true, w: 1.9, y: 4.2, out: 2.2, low: 2.95, charm: 15, level: 5, cost: 420 },
+  drake: { name: 'Dragon skull', set: 'hall', wall: true, w: 1.95, y: 3.1, out: 1.55, low: 2.05, charm: 32, level: 7, cost: 1300 },
+};
+// Having every piece of a set in the shop adds this much charm on top.
+export const SETS = {
+  armory: { name: 'Royal armory', charm: 25 },
+  witch: { name: 'Witch’s den', charm: 25 },
+  hall: { name: 'Great hall', charm: 25 },
 };
 
 export const WALLS = {

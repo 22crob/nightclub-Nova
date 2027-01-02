@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Bucket, rnd, reseed } from './build.js';
 import { flame, dispose } from './furniture.js';
-import { DOOR } from './walk.js';
+import { DOOR, backWindows, sconceSpots } from './walk.js';
 import { buildStockroom } from './stockroom.js';
 
 const H = 4.6, WOOD = 0x8a5233, DARK = 0x5a3424, LIGHT = 0xb67a48, STONE = 0x8a8796, IRON = 0x4c4f5e;
@@ -67,7 +67,7 @@ export function buildRoom(scene, { w: W, d: D, back: store }, wallColor, floorSt
   reseed(7);
   const g = new THREE.Group();
   scene.add(g);
-  const back = W >= 12 ? [-W / 4, W / 4] : [0];
+  const back = backWindows(W).map((x) => x - W / 2);
   const walls = [
     wall(g, W, W / 2, 0, 0, wallColor, { windows: back }),
     wall(g, D, 0, D / 2, Math.PI / 2, wallColor, { gap: D / 2 - DOOR.z }),
@@ -94,7 +94,7 @@ export function buildRoom(scene, { w: W, d: D, back: store }, wallColor, floorSt
   f.build(g, false).userData.own = true;
 
   // lanterns on the back wall
-  const sconces = back.length > 1 ? [W / 4 - 1.5, (W * 3) / 4 + 1.5] : [W / 2 - 1.5, W / 2 + 1.5];
+  const sconces = sconceSpots(W);
   const s = new Bucket();
   for (const x of sconces) {
     s.box(0.08, 0.08, 0.5, IRON, x, 4, 0.2);
@@ -118,6 +118,7 @@ export function buildRoom(scene, { w: W, d: D, back: store }, wallColor, floorSt
   const v = new THREE.Vector3(), c = new THREE.Vector3();
   return {
     hinge, sconces, stock: annex?.stock,
+    sees: (rot) => walls[rot].visible, // is the back (0) or left (1) wall showing?
     update(camera) {
       for (const w of walls) w.visible = v.copy(camera.position).sub(w.getWorldPosition(c)).dot(w.userData.normal) > 0;
       hinge.visible = walls[1].visible;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Bucket, makePotion, POTIONS, rnd, reseed } from './build.js';
 import { makeItem, makeChar, clips } from './models.js';
 import { ITEMS, FURNITURE } from './data.js';
+import { DECOR, GLOW } from './decor.js';
 
 const WOOD = 0x8a5233, DARK = 0x5a3424, LIGHT = 0xb67a48, STONE = 0x8a8796, IRON = 0x4c4f5e, BRASS = 0xd9a441;
 const PI = Math.PI;
@@ -246,13 +247,14 @@ const LIGHT_OF = {
   candles: [0, 2.2, 0.3, 12, 7, 0xffa04a], orb: [0, 2, 0.2, 8, 5, 0x9a6bff],
   cauldron: [0, 2, 0, 9, 5, 0x5cff7a], hearth: [0, 1.2, 1.1, 34, 11, 0xff7a2e],
 };
-export const lightOf = (type) => LIGHT_OF[type];
+export const lightOf = (type) => LIGHT_OF[type] ?? GLOW[type];
 
 export function buildPiece(type) {
   const g = new THREE.Group(), b = new Bucket();
   reseed(type.length * 977 + type.charCodeAt(0) * 31);
-  BUILD[type](g, b);
+  (BUILD[type] ?? DECOR[type])(g, b);
   finish(b, g, !FURNITURE[type].flat);
+  g.scale.setScalar(FURNITURE[type].scale ?? 1);
   g.userData.goods = [];
   return g;
 }

@@ -329,6 +329,7 @@ async function robot() {
         const { w, d } = room();
         act.place(type);
         const h = __shop.hold;
+        if (data.FURNITURE[type].wall) { if (!h.problem) { act.drop(); return true; } act.cancel(); return false; }
         const ok = (x, z, rot) => !whyNot(room(), S.furniture, { ...h.rec, x, z, rot });
         for (const rot of [0, 1, 3]) for (let z = 0.5; z < d; z += 0.5) for (let x = 0.5; x < w; x += 0.5) {
           if (rot === 0 && z > 1 && z < 3) continue;
@@ -386,7 +387,95 @@ async function robot() {
   await browser.close();
 }
 
-const all = { player, phone, staff, brewing, music, robot }, only = process.argv.slice(2);
+// The matching sets: hang things up, finish all three, and grow the shop around them.
+async function decor() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  const sizes = await get(() => {
+    const { S, act, data, hangSpot, room } = __shop, bad = [];
+    Object.assign(S, { gold: 99999, fame: 99999, room: 2, floor: 'slate', wall: 'sea' });
+    act.room(); // now the 14 x 11 shop
+    for (const [k, f] of Object.entries(data.FURNITURE)) {
+      if (!f.set) continue;
+      act.place(k);
+      const g = __shop.hold.group, lo = [9, 9, 9], hi = [-9, -9, -9];
+      g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.updateMatrixWorld(true);
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        o.geometry.computeBoundingBox();
+        const b = o.geometry.boundingBox;
+        for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+          const p = o.localToWorld(b.min.clone().set(x, y, z)).toArray();
+          p.forEach((q, i) => { lo[i] = Math.min(lo[i], q); hi[i] = Math.max(hi[i], q); });
+        }
+      });
+      const over = Math.max(-lo[0], hi[0]) - f.w / 2;
+      if (over > 0.3 || (f.wall ? hi[2] > f.out + 0.1 || lo[1] + f.y < f.low - 0.15 || hi[1] + f.y > 4.65 : Math.max(-lo[2], hi[2]) > f.d / 2 + 0.3)) bad.push([k, lo.map((n) => +n.toFixed(2)), hi.map((n) => +n.toFixed(2))]);
+      act.cancel();
+    }
+    const ids = [data.ITEMS, data.HERBS, data.FURNITURE].flatMap(Object.keys);
+    bad.push(...ids.filter((k, i) => ids.indexOf(k) !== i)); // they share one list of pictures
+    return bad;
+  });
+  assert.equal(JSON.stringify(sizes), '[]', 'sizes are off: ' + JSON.stringify(sizes));
+  // a bigger shop has its windows elsewhere, so what hangs must move clear of them
+  const grown = await get(() => {
+    const { S, act, whyNot, room, data } = __shop, hung = () => S.furniture.filter((f) => data.FURNITURE[f.type].wall);
+    for (const k of ['tapestry', 'moon', 'wheel', 'herbs']) { act.place(k); if (k === 'tapestry') __shop.hold.rec.x = 5.75; act.drop(); }
+    const was = JSON.stringify(hung().map((f) => [f.x, f.z])), n = hung().length;
+    act.room();
+    const out = { size: room().w, n, lost: n - hung().length, moved: was !== JSON.stringify(hung().map((f) => [f.x, f.z])), bad: hung().filter((f) => whyNot(room(), S.furniture.filter((o) => o !== f), f)).length };
+    S.furniture = S.furniture.filter((f) => !data.FURNITURE[f.type].wall);
+    __shop.changed();
+    return out;
+  });
+  assert.deepEqual(grown, { size: 17, n: 4, lost: 0, moved: true, bad: 0 });
+  const done = await get(() => {
+    const { S, act, data, charm, whyNot, room } = __shop, out = { missing: [], before: charm(), nope: [] };
+    const at = { throne: [9.9, 1, 0], armor: [8.25, 0.5, 0], brazier: [11.5, 0.5, 0], tomes: [13.25, 0.5, 0], skull: [15.75, 0.5, 0], bear: [10, 4, 0], kegs: [16.5, 4, 3], anvil: [13, 7, 0], dummy: [15, 8, 3], raven: [0.5, 11.5, 1], shrooms: [0.5, 7, 1], feast: [7, 9.5, 0],
+      tapestry: [6.5, 0, 0], moon: [9.875, 0, 0], crossed: [15.75, 0, 0], herbs: [0, 1.5, 1], drake: [0, 7, 1], wheel: [0, 9.5, 1] };
+    for (const [k, f] of Object.entries(data.FURNITURE)) {
+      if (!f.set) continue;
+      act.place(k);
+      const h = __shop.hold;
+      if (at[k]) { const [x, z, rot] = at[k]; Object.assign(h.rec, { x, z, rot }); h.problem = whyNot(room(), S.furniture, h.rec); }
+      if (h.problem) { out.missing.push([k, h.problem]); act.cancel(); } else act.drop();
+    }
+    out.after = charm();
+    const w = (x, rot, type = 'tapestry') => whyNot(room(), [], { type, rot, x: rot ? 0 : x, z: rot ? x : 0 });
+    out.why = [w(4.25, 0), w(4.5, 1), w(0.5, 0), w(8.5, 0)];
+    out.under = whyNot(room(), [{ type: 'drake', rot: 0, x: 8.5, z: 0 }], { type: 'bigrack', x: 8.5, z: 0.5, rot: 0 });
+    return out;
+  });
+  assert.deepEqual(done.missing, [], 'all 18 fit in a big shop: ' + JSON.stringify(done.missing));
+  assert(done.after > done.before + 228 * 0.99 + 75, `three finished sets add their bonus (${done.before} to ${done.after})`);
+  assert.deepEqual(done.why, ['A window is in the way', 'The door is in the way', 'Off the end of the wall', null]);
+  assert.equal(done.under, 'Too tall to go under the dragon skull');
+  await get(() => __shop.act.close());
+  await snap('decor_game', 0.75);
+  // slide a hanging piece with the mouse, from wall to wall
+  await get(() => { const { S, act, pieces } = __shop; const t = S.furniture.find((f) => f.type === 'tapestry'); S.furniture.splice(S.furniture.indexOf(t), 1); __shop.changed(); act.place('tapestry'); act.close(); });
+  const aimAt = (x, y, z) => get(([a, b, c]) => { __shop.draw(); const q = __shop.camera.position.clone().set(a, b, c).project(__shop.camera); return [(q.x / 2 + 0.5) * innerWidth, (0.5 - q.y / 2) * innerHeight]; }, [x, y, z]);
+  const walls = [];
+  for (const p of [[8.5, 2.5, 0], [0, 2.5, 2]]) {
+    await page.mouse.move(...(await aimAt(...p)));
+    walls.push(await get(() => { const { rot, x, z } = __shop.hold.rec; return [rot, rot ? z : x]; }));
+  }
+  assert(walls[0][0] === 0 && Math.abs(walls[0][1] - 8.5) < 0.3 && walls[1][0] === 1 && Math.abs(walls[1][1] - 2) < 0.3, 'it follows the mouse along both walls: ' + JSON.stringify(walls));
+  await snap('decor_hold');
+  await get(() => __shop.act.cancel());
+  // from behind, a hidden wall takes its pieces with it
+  const hidden = await get(() => { const { camera, controls, draw, S, pieces } = __shop; camera.position.set(8, 12, -25); controls.update(); draw(); return S.furniture.filter((f) => f.type === 'drake' || f.type === 'moon' || f.type === 'crossed').every((f) => f.rot || !pieces.get(f).visible); });
+  assert(hidden, 'pieces hide with their wall');
+  await page.reload();
+  await ready(page);
+  assert.equal(await get(() => __shop.S.furniture.filter((f) => __shop.data.FURNITURE[f.type].set).length), 17, 'decorations are saved');
+  await get(() => { __shop.act.tab('build'); __shop.act.cat('decor'); document.querySelector('#panelBody').scrollTop = 700; });
+  await snap('decor_panel', 0);
+  await browser.close();
+}
+
+const all = { player, phone, staff, brewing, decor, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));

@@ -1,34 +1,13 @@
-// Proposed decorations, for the owner to look at. NOT in the game yet: nothing in
-// src/ imports this. Same conventions as src/furniture.js: front faces +z.
-// Pieces marked wall hang with their back at z = 0.
+// The three matching sets: royal armory, witch's den, great hall. Same rules as
+// furniture.js: front faces +z. Pieces that hang have their back at z = 0 and
+// y = 0 at the height FURNITURE gives them.
 import * as THREE from 'three';
-import { Bucket, rnd, reseed } from '../src/build.js';
-import { makeItem } from '../src/models.js';
-import { flame } from '../src/furniture.js';
+import { Bucket, rnd } from './build.js';
+import { makeItem } from './models.js';
+import { flame } from './furniture.js';
 
 const WOOD = 0x8a5233, DARK = 0x5a3424, LIGHT = 0xb67a48, STONE = 0x8a8796, IRON = 0x4c4f5e, BRASS = 0xd9a441;
 const STEEL = 0xaab2c4, RED = 0x8c2f3d, BLUE = 0x2f4f8f, BONE = 0xe6d9ba, PURPLE = 0x5b2a7a, PI = Math.PI;
-
-export const DECOR = {
-  armor: { name: 'Suit of armor', set: 'armory', w: 1, d: 1 },
-  crossed: { name: 'Crossed swords', set: 'armory', wall: true },
-  tapestry: { name: 'Royal tapestry', set: 'armory', wall: true },
-  throne: { name: 'Throne', set: 'armory', w: 2, d: 2 },
-  anvil: { name: 'Anvil', set: 'armory', w: 1, d: 1 },
-  dummy: { name: 'Training dummy', set: 'armory', w: 1, d: 1 },
-  moon: { name: 'Moon window', set: 'witch', wall: true },
-  herbs: { name: 'Drying herbs', set: 'witch', wall: true },
-  tomes: { name: 'Spellbook case', set: 'witch', w: 2, d: 1 },
-  shrooms: { name: 'Glowing mushrooms', set: 'witch', w: 1, d: 1 },
-  skull: { name: 'Skull and candles', set: 'witch', w: 1, d: 1 },
-  raven: { name: 'Raven', set: 'witch', w: 1, d: 1 },
-  dragon: { name: 'Dragon skull', set: 'hall', wall: true },
-  wheel: { name: 'Candle wheel', set: 'hall', wall: true },
-  brazier: { name: 'Fire basket', set: 'hall', w: 1, d: 1 },
-  feast: { name: 'Feast table', set: 'hall', w: 3, d: 2 },
-  kegs: { name: 'Ale kegs', set: 'hall', w: 2, d: 1 },
-  bear: { name: 'Bearskin rug', set: 'hall', w: 3, d: 2, flat: true },
-};
 
 const up = new THREE.Vector3(0, 1, 0);
 // a tapered rod from one point to another
@@ -79,7 +58,10 @@ function skullAt(b, x, y, z, s) {
   b.add(new THREE.ConeGeometry(0.045 * s, 0.1 * s, 3), 0x1d1620, x, y - 0.2 * s, z + 0.335 * s);
   for (let i = -2; i < 3; i++) b.add(new THREE.BoxGeometry(0.012 * s, 0.1 * s, 0.02 * s), 0x1d1620, x + i * 0.065 * s, y - 0.32 * s, z + 0.332 * s);
 }
+const own = (m) => { m.userData.own = true; return m; };
 const glowMat = (color, k) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.5, flatShading: true });
+const neon = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+const MAT = { teal: glowMat(0x2aa6bc, 0.6), violet: glowMat(0x8a3fd6, 0.55), dots: neon(1.15, 1.3, 1.3), hot: neon(3, 0.95, 0.22), moon: neon(1.5, 1.3, 0.75), eye: neon(2.6, 0.7, 0.15), glass: new THREE.MeshBasicMaterial({ vertexColors: true }) };
 const crescent = (r) => {
   const s = new THREE.Shape();
   s.absarc(0, 0, r, 0.75, PI * 2 - 0.75, false);
@@ -88,7 +70,7 @@ const crescent = (r) => {
   return s;
 };
 
-const BUILD = {
+export const DECOR = {
   // ---- the royal armory ----
   armor(g, b) {
     b.box(0.95, 0.22, 0.85, DARK, 0, 0.11, 0);
@@ -170,10 +152,10 @@ const BUILD = {
     b.add(new THREE.ConeGeometry(0.14, 0.42, 8), 0x5d6173, -0.5, 1.05, 0, 0, 0, PI / 2);
     b.box(0.12, 0.05, 0.4, 0x2b2d38, 0.3, 1.15, 0);
     // a blade fresh from the fire, and the hammer
-    const hot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.95), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.95, 0.22) }));
+    const hot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.95), MAT.hot);
     hot.position.set(-0.06, 1.17, 0.16);
     hot.rotation.y = 0.5;
-    g.add(hot);
+    g.add(own(hot));
     limb(b, [0.1, 1.2, -0.2], [0.62, 1.36, 0.14], 0.035, 0.035, LIGHT, 6);
     b.box(0.17, 0.18, 0.36, STEEL, 0.12, 1.24, -0.18, 0, 0.95, 0);
   },
@@ -190,24 +172,24 @@ const BUILD = {
     b.cyl(0.14, 0.14, 0.06, DARK, 0, 1.86, 0, 8);
     b.add(lathe([[0.3, 0], [0.31, 0.1], [0.2, 0.28], [0, 0.34]], 9), IRON, 0, 2.2, 0);
     [[0.27, 0xe6ddc8], [0.18, 0xb3263a], [0.08, 0xe6ddc8]].forEach(([r, c], i) => b.cyl(r, r, 0.05, c, 0, 1.44, 0.36 + i * 0.02, 14, PI / 2));
-    item(g, 'dagger', 0.05, 1.5, 0.62, { s: 0.75, r: [PI / 2 + PI, 0, 0] });
+    item(g, 'dagger', 0.05, 1.5, 0.5, { s: 0.75, r: [PI / 2 + PI, 0, 0] });
   },
 
   // ---- the witch's den ----
   moon(g, b) {
     b.add(new THREE.TorusGeometry(1.06, 0.15, 6, 20), STONE, 0, 0, 0.06);
-    const glass = new Bucket(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    const glass = new Bucket(MAT.glass);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * PI * 2, c = a + PI / 6 - 0.03, m = [0x5a3cb4, 0x3b4fc0, 0x7c48c8][i % 3];
       cut(glass, [[0.58 * Math.cos(a), 0.58 * Math.sin(a)], [1 * Math.cos(a), 1 * Math.sin(a)], [1 * Math.cos(c), 1 * Math.sin(c)], [0.58 * Math.cos(c), 0.58 * Math.sin(c)]], 0.03, m, 0, 0, 0.04);
     }
     glass.cyl(0.56, 0.56, 0.03, 0x232a78, 0, 0, 0.05, 22, PI / 2);
     for (const [x, y, s] of [[0.24, 0.2, 0.09], [0.32, -0.16, 0.06], [0.08, 0.38, 0.05], [0.1, -0.34, 0.05]]) cut(glass, [[0, s], [s * 0.25, s * 0.25], [s, 0], [s * 0.25, -s * 0.25], [0, -s], [-s * 0.25, -s * 0.25], [-s, 0], [-s * 0.25, s * 0.25]], 0.03, 0xfff2c0, x, y, 0.07);
-    glass.build(g, false);
-    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(crescent(0.38), { depth: 0.05, bevelEnabled: false, curveSegments: 20 }), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.3, 0.75) }));
+    own(glass.build(g, false));
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(crescent(0.38), { depth: 0.05, bevelEnabled: false, curveSegments: 20 }), MAT.moon);
     m.position.set(-0.08, 0, 0.07);
     m.rotation.z = 0.3;
-    g.add(m);
+    g.add(own(m));
     b.add(new THREE.TorusGeometry(0.57, 0.03, 5, 22), 0x2a2733, 0, 0, 0.09);
   },
   herbs(g, b) {
@@ -252,15 +234,15 @@ const BUILD = {
   },
   shrooms(g, b) {
     for (let i = 0; i < 7; i++) ball(b, rnd(0.14, 0.22), 0.1, rnd(0.14, 0.22), [0x3f6a44, 0x4f7a4a][i % 2], Math.cos(i * 0.9) * 0.3, 0.05, Math.sin(i * 0.9) * 0.28);
-    const caps = [[0x35b8c8, 0.75, new Bucket(glowMat(0x2aa6bc, 0.6))], [0x9a4fe0, 0.75, new Bucket(glowMat(0x8a3fd6, 0.55))]];
-    const dots = new Bucket(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 1.3, 1.3) }));
+    const caps = [[0x35b8c8, 0.75, new Bucket(MAT.teal)], [0x9a4fe0, 0.75, new Bucket(MAT.violet)]];
+    const dots = new Bucket(MAT.dots);
     [[0, 1.15, -0.1, 0.46, 0], [0.3, 0.66, 0.16, 0.3, 1], [-0.3, 0.78, 0.1, 0.27, 1], [0.02, 0.4, 0.34, 0.2, 0], [-0.33, 0.34, 0.33, 0.13, 0], [0.36, 0.28, -0.25, 0.15, 1]].forEach(([x, h, z, r, k]) => {
       horn(b, [[x * 0.7, 0, z * 0.8], [x * 0.85 + 0.03, h * 0.5, z], [x, h, z]], r * 0.32, 0xe4dccb, r * 0.2);
       caps[k][2].add(lathe([[0, r * 0.1], [r * 0.8, -r * 0.05], [r, 0.02], [r * 0.86, r * 0.42], [r * 0.45, r * 0.78], [0, r * 0.9]], 11), 0xffffff, x, h, z);
       for (let i = 0; i < 6; i++) { const a = i * 1.05 + h * 9; ball(dots, r * 0.11, r * 0.08, r * 0.11, 0xffffff, x + Math.cos(a) * r * 0.74, h + r * 0.56, z + Math.sin(a) * r * 0.74, 0); }
     });
-    for (const c of caps) c[2].build(g);
-    dots.build(g, false);
+    for (const c of caps) own(c[2].build(g));
+    own(dots.build(g, false));
   },
   skull(g, b) {
     b.cyl(0.4, 0.46, 0.14, STONE, 0, 0.07, 0, 8);
@@ -291,18 +273,18 @@ const BUILD = {
   },
 
   // ---- the great hall ----
-  dragon(g, b) {
+  drake(g, b) {
     cut(b, mirror([[0, -1.05], [0.6, -0.65], [0.85, 0], [0.8, 0.72], [0.35, 0.85]]), 0.12, DARK, 0, 0, 0);
     cut(b, mirror([[0, -0.94], [0.53, -0.58], [0.76, 0], [0.71, 0.64], [0.32, 0.75]]), 0.16, WOOD, 0, 0, 0);
     b.add(new THREE.IcosahedronGeometry(1, 1).scale(0.5, 0.4, 0.45), BONE, 0, 0.18, 0.46);
     b.add(new THREE.CylinderGeometry(0.2, 0.43, 1, 7).scale(1, 1, 0.72), BONE, 0, -0.06, 1.0, PI / 2 + 0.16); // snout
     b.add(new THREE.CylinderGeometry(0.14, 0.34, 1.05, 7).scale(1, 1, 0.4), 0xcdbf9c, 0, -0.5, 0.86, PI / 2 + 0.42); // jaw
-    const eye = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.7, 0.15) });
+    const eye = MAT.eye;
     for (const s of [-1, 1]) {
       ball(b, 0.17, 0.14, 0.12, 0x1d1620, s * 0.3, 0.2, 0.76);
       const e = new THREE.Mesh(new THREE.IcosahedronGeometry(0.06, 1), eye);
       e.position.set(s * 0.31, 0.19, 0.87);
-      g.add(e);
+      g.add(own(e));
       b.box(0.34, 0.1, 0.24, BONE, s * 0.29, 0.37, 0.74, 0.1, 0, s * 0.35);
       ball(b, 0.05, 0.05, 0.08, 0x1d1620, s * 0.1, -0.05, 1.49, 0);
       horn(b, [[s * 0.3, 0.42, 0.4], [s * 0.62, 0.7, 0.3], [s * 0.86, 1.05, 0.34], [s * 0.88, 1.42, 0.5]], 0.15, 0x6e5a48);
@@ -321,7 +303,7 @@ const BUILD = {
     limb(arm, [0, 0.2, 0.1], [0, 0.2, 1.42], 0.05, 0.045, IRON);
     horn(arm, [[0, -0.42, 0.1], [0, -0.3, 0.5], [0, 0.18, 0.86]], 0.045, IRON, 0.035);
     ball(arm, 0.07, 0.07, 0.07, IRON, 0, 0.2, 1.44);
-    arm.build(G);
+    own(arm.build(G));
     g.position.set(0, 0.17, 1.3);
     g.scale.setScalar(0.85);
     G.add(g);
@@ -337,7 +319,7 @@ const BUILD = {
       if (i % 2) limb(b, [x, -1.45, z], [0, -0.6, 0], 0.022, 0.022, IRON, 4);
     }
     for (let i = 0; i < 5; i++) b.add(new THREE.TorusGeometry(0.06, 0.02, 4, 8), IRON, 0, -0.56 + i * 0.13, 0, 0, i % 2 ? PI / 2 : 0);
-    b.build(g);
+    own(b.build(g));
     outer.box(0.1, 0.1, 0.1, DARK, 0, -0.1, 0.05);
   },
   brazier(g, b) {
@@ -385,11 +367,11 @@ const BUILD = {
   bear(g, b) {
     const half = [[0.24, 1.02], [0.36, 0.72], [0.62, 0.74], [0.9, 0.98], [1.08, 0.9], [1.06, 0.66], [0.82, 0.36], [0.76, 0], [0.84, -0.4], [1.1, -0.78], [1.12, -1.04], [0.9, -1.1], [0.62, -0.84], [0.3, -0.84], [0.1, -1]];
     const hide = (k, h, c) => b.add(new THREE.ExtrudeGeometry(new THREE.Shape(mirror(half).map(([x, y]) => new THREE.Vector2(x * k, y * k))), { depth: h, bevelEnabled: false }), c, 0, 0, 0, -PI / 2, 0, PI / 2, 0.02);
-    hide(1, 0.04, 0x4a2d1d);
-    hide(0.9, 0.055, 0x6d452b);
-    hide(0.6, 0.065, 0x7d5234);
+    hide(0.89, 0.04, 0x4a2d1d);
+    hide(0.8, 0.055, 0x6d452b);
+    hide(0.54, 0.065, 0x7d5234);
     // the head lies at the left end, looking out
-    const H = (x, y, z) => [-0.92 - x, y, z];
+    const H = (x, y, z) => [-0.84 - x, y, z];
     b.add(new THREE.IcosahedronGeometry(1, 1).scale(0.32, 0.25, 0.3), 0x6d452b, ...H(0.12, 0.24, 0));
     b.add(new THREE.IcosahedronGeometry(1, 1).scale(0.2, 0.13, 0.16), 0x946644, ...H(0.4, 0.18, 0));
     ball(b, 0.06, 0.05, 0.07, 0x1d1620, ...H(0.58, 0.23, 0));
@@ -402,13 +384,6 @@ const BUILD = {
 };
 export const GLOW = {
   moon: [0, 0, 0.9, 12, 6, 0x8a7bff], skull: [0, 2.2, 0.9, 5, 5, 0xffa04a], tomes: [0, 3.2, 0.8, 7, 5, 0xffa04a],
-  shrooms: [0, 1.2, 1.1, 8, 5, 0x5ad0ff], dragon: [0, 0.2, 1.6, 2, 3, 0xff7a2e], wheel: [0, -1.5, 1.5, 11, 8, 0xffa04a],
+  shrooms: [0, 1.2, 1.1, 8, 5, 0x5ad0ff], drake: [0, 0.2, 1.6, 2, 3, 0xff7a2e], wheel: [0, -1.5, 1.5, 11, 8, 0xffa04a],
   brazier: [0, 2, 0.8, 11, 8, 0xff7a2e], feast: [0, 2.3, 0.3, 4, 5, 0xffa04a], anvil: [0, 1.5, 0.3, 5, 3, 0xff7a2e],
 };
-export function buildDecor(type) {
-  const g = new THREE.Group(), b = new Bucket();
-  reseed(type.length * 977 + type.charCodeAt(0) * 31 + type.charCodeAt(1));
-  BUILD[type](g, b);
-  b.build(g, !DECOR[type].flat);
-  return g;
-}

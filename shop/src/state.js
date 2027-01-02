@@ -1,5 +1,5 @@
 // The saved game and the money rules. No drawing in here.
-import { STOCKROOM, RECIPES, HERBS, BATCH, BREWS, STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
+import { SETS, STOCKROOM, RECIPES, HERBS, BATCH, BREWS, STAFF, ITEMS, FURNITURE, ROOMS, LEVELS, NEWS, START_GOLD, SELL_BACK, PAINT_CHARM, WALLS, FLOORS } from './data.js';
 import { slotsOf } from './furniture.js';
 
 const KEY = 'magicShopSave_v1';
@@ -52,6 +52,9 @@ export const newsNow = () => NEWS[S.news];
 export const wanted = (id) => !!newsNow()?.items.includes(id);
 
 // Copies of the same decoration count for less each time.
+export const setPieces = (set) => Object.keys(FURNITURE).filter((k) => FURNITURE[k].set === set);
+export const setCount = (set) => setPieces(set).filter((k) => S.furniture.some((f) => f.type === k)).length;
+export const setDone = (set) => setCount(set) === setPieces(set).length;
 export function charm() {
   const seen = {};
   let c = 0;
@@ -61,6 +64,7 @@ export function charm() {
     c += base * 0.7 ** (seen[f.type] ?? 0);
     seen[f.type] = (seen[f.type] ?? 0) + 1;
   }
+  for (const k of Object.keys(SETS)) if (setDone(k)) c += SETS[k].charm;
   if (WALLS[S.wall].cost) c += PAINT_CHARM;
   if (FLOORS[S.floor].cost) c += PAINT_CHARM;
   return Math.round(c);

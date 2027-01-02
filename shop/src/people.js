@@ -168,7 +168,7 @@ export class Shop {
   }
 
   arrivalGap() {
-    const pull = (1 + 0.22 * (level() - 1)) * (1 + SIGN.more * S.sign) * (1 + this.charm / 160);
+    const pull = (1 + 0.22 * (level() - 1)) * (1 + SIGN.more * S.sign) * (1 + Math.min(120, this.charm) / 160 + Math.max(0, this.charm - 120) / 450); // past 120, charm pulls in fewer
     return Math.max(1.6, ARRIVAL / pull) * (0.6 + Math.random() * 0.8);
   }
 
