@@ -1,6 +1,6 @@
 // The 3D furniture. Every piece is built round its own centre with its front facing +z.
 import * as THREE from 'three';
-import { Bucket, makePotion, rnd, reseed } from './build.js';
+import { Bucket, makePotion, POTIONS, rnd, reseed } from './build.js';
 import { makeItem, makeChar, clips } from './models.js';
 import { ITEMS, FURNITURE } from './data.js';
 
@@ -52,7 +52,7 @@ export const slotsOf = (type) => SLOTS[type]?.length ?? 0;
 
 export function modelOf(id) {
   const [name, key] = ITEMS[id].model.split(':');
-  return key ? makePotion(key, { amber: 1, purple: 2, green: 2 }[key] ?? 0) : makeItem(name);
+  return key ? makePotion(key, { amber: 1, purple: 2, green: 2, bronze: 1, sky: 2, orange: 1, teal: 2 }[key] ?? 0) : makeItem(name);
 }
 function stand(type, slot, id) {
   const [x, y, z, turn, lean, s] = SLOTS[type][slot];
@@ -189,14 +189,24 @@ const BUILD = {
     const brew = new THREE.Mesh(new THREE.CircleGeometry(0.6, 14), mat);
     brew.rotation.x = -PI / 2;
     brew.position.y = 1.18;
-    brew.userData.own = true;
+    // a finished brew colours the pot and makes it boil up for a moment
+    const to = mat.color.clone();
+    let boil = 0, last = 0;
+    g.userData.splash = (key) => { to.set(key ? POTIONS[key] : 0x6b6258).multiplyScalar(key ? 1.15 : 0.8); boil = 1; };
+    brew.userData = { own: true, tick: (t) => {
+      const dt = Math.min(0.1, Math.max(0, t - last));
+      last = t;
+      mat.color.lerp(to, Math.min(1, dt * 7));
+      boil = Math.max(0, boil - dt * 0.35);
+    } };
+    moving.add(brew);
     g.add(brew);
     for (let i = 0; i < 7; i++) {
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), mat), a = i * 0.9, r = 0.08 + (i % 4) * 0.11;
       m.userData = { own: true, tick: (t) => {
         const p = ((t + i * 0.29) % 2) / 2;
-        m.position.set(Math.cos(a) * r, 1.18 + p * 0.9, Math.sin(a) * r);
-        m.scale.setScalar(Math.sin(p * PI) * 1.1 + 0.001);
+        m.position.set(Math.cos(a) * r, 1.18 + p * (0.9 + boil * 0.9), Math.sin(a) * r);
+        m.scale.setScalar(Math.sin(p * PI) * (1.1 + boil * 1.8) + 0.001);
       } };
       m.userData.tick(0);
       g.add(m);

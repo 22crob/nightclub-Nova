@@ -1,6 +1,6 @@
 // Everything on screen that isn't 3D: the counters, panels, report and messages.
-import { STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
-import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages } from './state.js';
+import { HERBS, RECIPES, BATCH, BREWS, STAFF, ITEMS, CATS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, LEVELS, TITLES, DAY_LENGTH } from './data.js';
+import { S, level, priceOf, unlocked, capacity, freeSlots, stockOf, wanted, newsNow, charm, resale, restockList, wages, cauldrons, brewsLeft, potCost, recipeFor, nearly, tried, cellarCount } from './state.js';
 import { slotsOf } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,7 +9,7 @@ const coin = '<i class="gold"></i>';
 const btn = (act, label, { cls = '', off = false, arg = '', arg2 = '' } = {}) =>
   `<button type="button" class="${cls}" data-act="${act}" data-arg="${arg}" data-arg2="${arg2}" data-k="${act}${arg}${arg2}"${off ? ' disabled' : ''}>${label}</button>`;
 
-export const ui = { tab: null, buildCat: 'display', thumbs: {}, phase: 'prep', speed: 1 };
+export const ui = { tab: null, buildCat: 'display', thumbs: {}, phase: 'prep', speed: 1, pot: [], brewNote: null };
 
 export function hud(time) {
   $('gold').textContent = fmt(S.gold);
@@ -39,16 +39,52 @@ function stockPanel() {
     return `<h3>${label}<span>${cap ? `${cap - free}/${cap} on show` : `needs a ${need}`}</span></h3>` + list.map((id) => {
       const it = ITEMS[id], [mood, tone] = priceMood(id);
       return `<div class="row${wanted(id) ? ' hot' : ''}"><img src="${ui.thumbs[id]}" alt="">
-        <div class="what"><b>${it.name}</b><span>${stockOf(id)} in stock${wanted(id) ? ', wanted today' : ''}</span></div>
-        <div class="buy">${btn('buy', `Buy ${coin}${it.cost}`, { arg: id, arg2: 1, off: !free || S.gold < it.cost })}
-          ${btn('buy', '+5', { arg: id, arg2: 5, off: !free || S.gold < it.cost, cls: 'small' })}</div>
+        <div class="what"><b>${it.name}</b><span>${stockOf(id)} in stock${S.cellar[id] ? `, ${S.cellar[id]} in the cellar` : ''}${wanted(id) ? ', wanted today' : ''}</span></div>
+        <div class="buy">${it.secret ? btn('tab', 'Brew more', { arg: 'brew' }) : btn('buy', `Buy ${coin}${it.cost}`, { arg: id, arg2: 1, off: !free || S.gold < it.cost }) + btn('buy', '+5', { arg: id, arg2: 5, off: !free || S.gold < it.cost, cls: 'small' })}</div>
         <div class="price"><span>Sell for</span>${btn('price', '−', { arg: id, arg2: -1, cls: 'small' })}<output>${coin}${priceOf(id)}</output>${btn('price', '+', { arg: id, arg2: 1, cls: 'small' })}
           <em class="${tone}">${mood}</em></div>
-        ${S.staff.stocker ? `<label class="auto"><input type="checkbox" data-act="auto-item" data-arg="${id}"${S.noRefill[id] ? '' : ' checked'}> Stocker keeps this filled</label>` : ''}</div>`;
+        ${S.staff.stocker && !it.secret ? `<label class="auto"><input type="checkbox" data-act="auto-item" data-arg="${id}"${S.noRefill[id] ? '' : ' checked'}> Stocker keeps this filled</label>` : ''}</div>`;
     }).join('');
   }).join('');
   const again = restockList(), cost = again.reduce((n, [id, k]) => n + k * ITEMS[id].cost, 0);
   return (again.length ? btn('again', `Restock what sold yesterday for ${coin}${fmt(cost)}`, { cls: 'go again', off: S.gold < Math.min(...again.map(([id]) => ITEMS[id].cost)) }) : '') + rows + `<p class="note">More displays let you stock more at once. New goods arrive as your shop levels up.</p>`;
+}
+
+const COLOR = { mana: 'blue', love: 'pink', cure: 'green', might: 'bronze', feather: 'sky blue', vanish: 'purple', ghost: 'white', luck: 'gold', fire: 'orange', life: 'teal' };
+const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
+export const nearText = (ids) => (ids.length ? `It flashed ${list(ids.map((id) => COLOR[id]))}. Two of these three are right.` : 'Not even close.');
+
+function brewPanel() {
+  const lv = level(), pots = cauldrons(), def = FURNITURE.cauldron;
+  if (!pots) {
+    return `<div class="lead"><img src="${ui.thumbs.cauldron}" alt=""><p>${lv < def.level ? `At level ${def.level} you can buy a cauldron and brew your own potions.` : 'Buy a cauldron to brew your own potions.'}
+      Home-made potions cost far less than bought ones, and some can’t be bought anywhere.</p></div>
+      ${btn('place', lv < def.level ? `Needs level ${def.level}` : `Buy a cauldron for ${coin}${def.cost}`, { arg: 'cauldron', cls: 'go wide', off: ui.phase !== 'prep' || lv < def.level || S.gold < def.cost })}
+      ${ui.phase !== 'prep' && lv >= def.level ? '<p class="note">You can place it once the day is over.</p>' : ''}`;
+  }
+  const left = brewsLeft(), pot = ui.pot, full = pot.length === 3, cost = potCost(pot), id = full && recipeFor(pot);
+  const known = id && S.recipes[id];
+  const slots = [0, 1, 2].map((i) => (pot[i]
+    ? `<button type="button" class="slot" data-act="unherb" data-arg="${i}" data-k="unherb${i}" aria-label="Take out ${HERBS[pot[i]].name}"><img src="${ui.thumbs[pot[i]]}" alt=""></button>`
+    : '<i class="slot"></i>')).join('');
+  const note = ui.brewNote;
+  const say = note ? note.text : !full ? (pot.length ? `Add ${3 - pot.length} more.` : 'Add three herbs. You can use the same one twice.')
+    : known ? `This makes ${BATCH} bottles of ${ITEMS[id].name.toLowerCase()}.` : tried(pot) ? `You tried this. ${nearText(nearly(pot))}` : 'A new mix. Who knows?';
+  const herbs = Object.entries(HERBS).map(([k, h]) => {
+    const ok = unlocked(h);
+    return `<button type="button" class="card herb" data-act="herb" data-arg="${k}" data-k="herb${k}"${!ok ? ' disabled' : ''}><img src="${ui.thumbs[k]}" alt=""><b>${h.name}</b><span>${ok ? coin + h.cost : `Level ${h.level}`}</span></button>`;
+  }).join('');
+  const all = Object.entries(RECIPES), got = all.filter(([k]) => S.recipes[k]);
+  const book = [...got, ...all.filter(([k]) => !S.recipes[k])].map(([k, r]) => (S.recipes[k]
+    ? `<div class="row recipe"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>${ITEMS[k].name}</b><span class="mix">${r.herbs.map((h) => `<img src="${ui.thumbs[h]}" alt="${HERBS[h].name}" title="${HERBS[h].name}">`).join('')} sells for ${coin}${priceOf(k)}</span></div>
+      ${btn('recipe', `Brew ${coin}${r.cost}`, { arg: k, off: !left || S.gold < r.cost || lv < r.level })}</div>`
+    : `<div class="row recipe unknown"><img src="${ui.thumbs[k]}" alt=""><div class="what"><b>Unknown potion</b><span>${r.level > lv ? `You need herbs from level ${r.level}.` : `“${r.clue}”`}</span></div></div>`)).join('');
+  return `<div class="pot"><div class="slots">${slots}</div><p class="say ${note?.cls ?? ''}" role="status">${note?.id ? `<img src="${ui.thumbs[note.id]}" alt="">` : ''}<span>${say}</span></p>
+    ${btn('brew', !left ? 'The cauldron needs a rest until tomorrow' : full ? `Brew for ${coin}${cost}` : 'Brew', { cls: 'go wide', off: !left || !full || S.gold < cost })}
+    <p class="left">${left} of ${pots * BREWS} batches left today${cellarCount() ? `. ${cellarCount()} bottles wait in the cellar for shelf space` : ''}</p></div>
+    <h3>Herbs</h3><div class="cards herbs">${herbs}</div>
+    <h3>Recipe book<span>${got.length}/${all.length} found</span></h3>${book}
+    <p class="note">A failed mix costs you the herbs but not a batch. A second cauldron brews ${BREWS} more batches a day.</p>`;
 }
 
 function buildPanel() {
@@ -67,7 +103,7 @@ function buildPanel() {
     body = `<div class="cards">${Object.entries(FURNITURE).filter(([, f]) => !f.fixed && (ui.buildCat === 'decor' ? f.charm : f.cat)).map(([k, f]) => {
       const ok = unlocked(f);
       return `<button type="button" class="card" data-act="place" data-arg="${k}" data-k="place${k}"${!ok || S.gold < f.cost ? ' disabled' : ''}>
-        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm`}</span>
+        <img src="${ui.thumbs[k]}" alt=""><b>${f.name}</b><span>${f.cat ? `Holds ${slotsOf(k)}` : `${f.charm} charm${f.brews ? ', brews potions' : ''}`}</span>
         <span>${ok ? coin + f.cost : `Level ${f.level}`}</span></button>`;
     }).join('')}</div><p class="note">${ui.buildCat === 'decor'
       ? 'Charm brings in more customers, and they pay more. Repeats of the same piece count for less.'
@@ -81,7 +117,7 @@ function growPanel() {
     ${done ? '<span class="done">Finished</span>' : btn(act, `${coin}${fmt(cost)}`, { off: S.gold < cost || (act === 'room' && ui.phase !== 'prep') })}</div>`;
   const r = ROOMS[S.room + 1];
   const lv = level();
-  const next = lv < LEVELS.length ? [...Object.entries(ITEMS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level === lv + 1) : [];
+  const next = lv < LEVELS.length ? [...Object.entries(ITEMS), ...Object.entries(HERBS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level === lv + 1) : [];
   return up('room', 'Bigger shop', r ? `From ${ROOMS[S.room].w}×${ROOMS[S.room].d} to ${r.w}×${r.d} tiles. Daily rent becomes ${r.rent}.` : 'You own the biggest shop in town.', r?.cost, !r)
     + up('till', 'Quicker counter', S.till < 3 ? `Serve each customer in ${TILL.serve[S.till + 1]} seconds instead of ${TILL.serve[S.till]}.` : 'Nobody waits long here.', TILL.costs[S.till], S.till >= 3)
     + up('sign', 'Better sign', S.sign < 3 ? 'About 25% more people stop by.' : 'They can see it from the castle.', SIGN.costs[S.sign], S.sign >= 3)
@@ -107,7 +143,7 @@ function staffPanel() {
     <p class="note">${wages() ? `Wages come to ${wages()} gold a day. ` : ''}The stocker spends your gold on refills, but always keeps enough for rent and wages.</p>`;
 }
 
-const PANELS = { staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
+const PANELS = { brew: ['Brew potions', brewPanel], staff: ['Hired help', staffPanel], stock: ['Stock and prices', stockPanel], build: ['Build and decorate', buildPanel], grow: ['Grow the shop', growPanel] };
 
 export function render() {
   hud(ui.time ?? 0);
@@ -141,7 +177,7 @@ export function actionBar(mode, rec, problem, paying) {
   el.innerHTML = `<div><b>${f.name}</b><span class="${problem ? 'bad' : ''}">${problem ?? (mode === 'hold' ? (paying ? `Costs ${f.cost} gold` : 'Put it anywhere green') : f.fixed ? 'Your counter' : f.cat ? `${rec.items.filter(Boolean).length}/${rec.items.length} on show` : `${f.charm} charm`)}</span></div>`
     + (mode === 'hold'
       ? btn('drop', 'Place', { off: !!problem, cls: 'go' }) + btn('turn', 'Turn') + btn('cancel', 'Cancel')
-      : btn('move', 'Move', { cls: 'go' }) + btn('turn', 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
+      : (f.brews ? btn('tab', 'Brew', { arg: 'brew', cls: 'go' }) + btn('move', 'Move') : btn('move', 'Move', { cls: 'go' })) + btn('turn', 'Turn') + (f.fixed ? '' : btn('sell', `Sell for ${resale(rec)}`)) + btn('cancel', 'Done'));
 }
 
 export function toast(text) {
@@ -167,7 +203,7 @@ export function report(r, leveled) {
     <p>${r.visitors} ${r.visitors === 1 ? 'person' : 'people'} came in.${lost ? ' Some left with nothing:' : n ? ' Nobody left empty-handed.' : ''}</p>${lost ? `<ul>${lost}</ul>` : ''}
     ${r.restocked ? `<p>Your stocker put out ${r.restocked} goods for ${coin}${fmt(r.restockCost)}.</p>` : ''}
     ${r.gift ? `<p>Your aunt heard it was a hard day and sent ${r.gift} gold.</p>` : ''}
-    ${leveled ? `<h3>Your shop is now level ${leveled}: ${TITLES[leveled - 1]}</h3><div class="soon">${[...Object.entries(ITEMS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level > r.levelBefore && d.level <= leveled).map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : ''}
+    ${leveled ? `<h3>Your shop is now level ${leveled}: ${TITLES[leveled - 1]}</h3><div class="soon">${[...Object.entries(ITEMS), ...Object.entries(HERBS), ...Object.entries(FURNITURE)].filter(([, d]) => d.level > r.levelBefore && d.level <= leveled).map(([k, d]) => `<figure><img src="${ui.thumbs[k]}" alt=""><figcaption>${d.name}</figcaption></figure>`).join('')}</div>` : ''}
     ${btn('nextDay', `Start day ${S.day}`, { cls: 'go wide' })}${S.auto ? btn('stopAuto', 'Stop running itself', { cls: 'quiet' }) : ''}`;
   $('report').hidden = false;
   $('reportCard').scrollTop = 0;

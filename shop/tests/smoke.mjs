@@ -165,6 +165,87 @@ async function staff() {
   await browser.close();
 }
 
+// Buy a cauldron, follow the clues, and brew. Extra bottles wait in the cellar.
+async function brewing() {
+  const { browser, page, snap } = await open();
+  const get = (f, a) => page.evaluate(f, a);
+  const mix = async (...herbs) => {
+    while (await page.$('[data-k=unherb0]')) await page.click('[data-k=unherb0]');
+    for (const h of herbs) await page.click(`[data-k=herb${h}]`);
+  };
+  await page.click('[data-arg=brew]');
+  assert(await page.isDisabled('[data-k=placecauldron]'), 'the cauldron waits for level 2');
+  await get(() => { const { S } = __shop; S.fame = 20; S.gold = 400; __shop.changed(); });
+  await page.click('[data-k=placecauldron]');
+  await page.click('[data-k=drop]');
+  assert.equal(await get(() => __shop.S.gold), 250, 'the cauldron is paid for');
+  if (!await page.isVisible('.pot')) await page.click('#dock [data-arg=brew]');
+
+  await mix('berry', 'sun', 'mint');
+  await page.click('[data-k=brew]');
+  const dud = await page.textContent('.say');
+  assert(/fizzled/.test(dud) && /blue/.test(dud) && /pink/.test(dud), 'a failed mix hints at what is close: ' + dud);
+  assert.deepEqual(await get(() => [__shop.S.gold, __shop.brewsLeft()]), [238, 2], 'it costs herbs but not a batch');
+  await snap('brew_dud', 0);
+
+  await page.click('[data-k=herbsun]');
+  assert(/pot is full/.test(await page.textContent('.say')) && await get(() => __shop.ui.pot.length) === 3, 'a full pot says so');
+  await page.click('[data-k=unherb2]');
+  await page.click('[data-k=herbsun]');
+  await page.click('[data-k=brew]');
+  assert(/discovered.*love potion/.test(await page.textContent('.say')), 'the right mix is a discovery');
+  assert.equal(await get(() => __shop.S.furniture.flatMap((f) => f.items ?? []).filter((i) => i === 'love').length), 3, 'three bottles reach the shelf');
+  await get(() => { for (let i = 0; i < 12; i++) __shop.step(0.05); });
+  await snap('brew_found', 0);
+  await get(() => { document.querySelector('#panelBody').scrollTop = 560; });
+  await snap('brew_book', 0);
+
+  // with a full shelf the next batch goes to the cellar, and comes up as bottles sell
+  await get(() => { __shop.S.gold = 300; __shop.act.buy('heal', 9); });
+  await page.click('[data-k=recipelove]');
+  const full = await get(() => ({ cellar: __shop.S.cellar.love, left: __shop.brewsLeft(), gold: __shop.S.gold }));
+  assert.deepEqual(full, { cellar: 3, left: 0, gold: 300 - 72 - 13 });
+  assert(await page.isDisabled('[data-k=recipelove]'), 'two batches a day');
+  await page.click('[data-arg=stock]');
+  assert(!await page.$('[data-k=buylove1]'), 'a secret potion cannot be bought');
+
+  await page.reload();
+  await ready(page);
+  assert.equal(await get(() => __shop.S.cellar.love), 3, 'the cellar is saved');
+  const day = await get(() => {
+    const { act, step, ui, S, shop } = __shop;
+    act.open();
+    const log = shop.log;
+    for (let i = 0; i < 5000 && ui.phase !== 'report'; i++) step(0.05);
+    const sold = { ...log.sold }, n = Object.values(sold).reduce((a, b) => a + b, 0);
+    act.nextDay();
+    return { sold, n, cost: log.cost, cellar: S.cellar.love ?? 0, left: __shop.brewsLeft(), brewed: S.brewed.love };
+  });
+  console.log('brewing day', day);
+  assert.equal(day.cellar, Math.max(0, 3 - day.n), 'the cellar refills the shelf in the morning');
+  assert.equal(day.brewed, 6 - (day.sold.love ?? 0));
+  assert.equal(day.cost, (day.sold.love ?? 0) * 4 + (day.sold.heal ?? 0) * 8, 'home-made bottles are booked at herb cost');
+  assert.equal(day.left, 2, 'the cauldron is rested');
+  // every recipe can be found, and its potion can be made, shown and priced
+  const all = await get(() => {
+    const { S, ui, act, data } = __shop;
+    S.fame = 5000; S.gold = 1e5;
+    for (const [id, r] of Object.entries(data.RECIPES)) { S.brews = 0; ui.pot = [...r.herbs]; act.brew(); if (!S.recipes[id]) return id; }
+    act.tab('brew');
+    return ui.tab === 'brew' ? 'all' : 'panel';
+  });
+  assert.equal(all, 'all', 'every recipe works');
+  await get(() => { __shop.act.place('bigshelf'); __shop.act.drop(); if (__shop.ui.tab !== 'brew') __shop.act.tab('brew'); document.querySelector('#panelBody').scrollTop = 330; });
+  await snap('brew_all', 0);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.waitForFunction(() => document.querySelector('canvas').clientWidth === 390);
+  await get(() => { document.querySelector('#panelBody').scrollTop = 0; });
+  await snap('brew_phone', 0);
+  const wide = await get(() => { const d = document.querySelector('#dock'); return d.scrollWidth - d.clientWidth; });
+  assert(wide <= 0, 'the dock fits a phone');
+  await browser.close();
+}
+
 // The tunes: bars add up, they make sound, and nothing distorts.
 async function music() {
   const { browser, page } = await open();
@@ -231,6 +312,11 @@ async function robot() {
         const ids = Object.keys(data.ITEMS).filter((i) => data.ITEMS[i].level <= level()).reverse();
         for (let r = 0; r < 14; r++) for (const i of ids) if (S.gold > data.ITEMS[i].cost + 5) act.buy(i, 1);
       };
+      // brew the best sellers it has herbs for, as a player who solved the clues would
+      if (level() >= 2 && S.gold > 240 && !S.furniture.some((f) => f.type === 'cauldron')) put('cauldron');
+      const best = Object.entries(data.RECIPES).filter(([, r]) => r.level <= level()).sort(([a, p], [b, q]) => data.ITEMS[b].base * 3 - q.cost - (data.ITEMS[a].base * 3 - p.cost));
+      for (let i = 0; i < 2 && best.length; i++) { const r = best[i % best.length][1]; if (S.gold > r.cost * 2) { ui.pot = [...r.herbs]; act.brew(); } }
+      const home = S.brews;
       fill();
       const cats = S.furniture.map((f) => data.FURNITURE[f.type].cat);
       const buys = Object.entries(data.FURNITURE).filter(([, f]) => !f.fixed && f.level <= level());
@@ -246,7 +332,7 @@ async function robot() {
       const log = shop.log;
       let late = 0;
       for (let i = 0; i < 3000 && ui.phase !== 'report'; i++) { step(0.08); if (ui.phase === 'closing') late += 0.08; }
-      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, staff: `${S.staff.stocker}/${S.staff.cashier}`, late: Math.round(late) };
+      const out = { day: S.day - 1, phase: ui.phase, lv: level(), gold: S.gold, profit: S.history.at(-1)?.profit, in: log.visitors, sold: Object.values(log.sold).reduce((a, b) => a + b, 0), lost: Object.values(log.lost).join('/'), room: S.room, pieces: S.furniture.length, brews: home, staff: `${S.staff.stocker}/${S.staff.cashier}`, late: Math.round(late) };
       act.nextDay();
       return out;
     }));
@@ -265,7 +351,7 @@ async function robot() {
   await browser.close();
 }
 
-const all = { player, phone, staff, music, robot }, only = process.argv.slice(2);
+const all = { player, phone, staff, brewing, music, robot }, only = process.argv.slice(2);
 const runs = await Promise.allSettled(Object.keys(all).filter((k) => !only.length || only.includes(k)).map((k) => all[k]()));
 const bad = runs.filter((r) => r.status === 'rejected').map((r) => r.reason);
 bad.forEach((e) => console.error(e));

@@ -4,7 +4,7 @@ import { makeChar, dress, clips } from './models.js';
 import { Bucket } from './build.js';
 import { modelOf } from './furniture.js';
 import { ITEMS, DAY_LENGTH, ARRIVAL, NEWS_PAY, SIGN, TILL, STAFF } from './data.js';
-import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, refill } from './state.js';
+import { S, level, charm, priceOf, wanted, unlocked, displays, room, gaps, refill, costOfSold, noRoomFor } from './state.js';
 import { DOOR, STREET_X, toFloor } from './walk.js';
 
 const PI = Math.PI, WALK = 2.3, PATIENCE = 30;
@@ -20,6 +20,10 @@ const LINES = {
   staff: ['This staff hums. I love it.', 'It chose me.'], greataxe: ['BIG axe.', 'Finally, a real one.'],
   dragon: ['Dragon-proof, you say?', 'Can I return it if I burn?'], hero: ['The one from the songs!', 'Destiny, at last.'],
   siege: ['This is for a castle.', 'I will need a cart.'],
+  love: ['It is for a friend. Honestly.', 'Does it work on dragons?'], might: ['Now I lift the horse.', 'Tastes like boots. Good.'],
+  feather: ['For jumping off towers.', 'Last time I used a blanket.'], ghost: ['Grandmother owes me answers.', 'Is that one behind you?'],
+  luck: ['I feel lucky already.', 'Off to play dice.'], fire: ['No open flames near me.', 'My soup was cold.'],
+  life: ['They said it was a myth!', 'See you in a hundred years.'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -370,7 +374,7 @@ export class Shop {
       const i = f.items.indexOf(null);
       if (i >= 0) { f.items[i] = id; this.on.stock(f); return; }
     }
-    S.gold += ITEMS[id].cost;
+    noRoomFor(id);
   }
 
   charge(p) {
@@ -378,7 +382,7 @@ export class Shop {
     let total = 0;
     p.bag.forEach((id, i) => {
       total += p.paidPrices[i];
-      this.log.cost += ITEMS[id].cost;
+      this.log.cost += costOfSold(id);
       this.log.sold[id] = (this.log.sold[id] ?? 0) + 1;
       this.log.fame += Math.ceil(ITEMS[id].base / 12);
       S.fame += Math.ceil(ITEMS[id].base / 12);

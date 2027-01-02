@@ -10,9 +10,10 @@ import { buildRoom, buildOutside, paneMat } from './room.js';
 import { buildPiece, syncGoods, dispose, moving, modelOf, lightOf, slotsOf } from './furniture.js';
 import { Nav, whyNot, footprint, toFloor } from './walk.js';
 import { Shop } from './people.js';
-import { STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
-import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, refill, displays } from './state.js';
-import { ui, render, hud, actionBar, toast, report, hideReport } from './ui.js';
+import { makeHerb } from './herbs.js';
+import { HERBS, RECIPES, STAFF, AUTO_WAIT, ITEMS, FURNITURE, WALLS, FLOORS, ROOMS, TILL, SIGN, DAY_LENGTH, TITLES } from './data.js';
+import { S, load, save, reset, room, level, priceOf, buyStock, sellFurniture, closeDay, restockList, refill, displays, brew, shelveCellar, brewsLeft } from './state.js';
+import { ui, render, hud, nearText, actionBar, toast, report, hideReport } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -126,6 +127,24 @@ function chime() {
     o.stop(at + 0.32);
   });
 }
+// Bubbles from the pot, then a rising run of notes for a good brew or a sad one for a dud.
+function brewSound(good) {
+  if (!audio || audio.state !== 'running') return;
+  const note = (f, to, at, len, vol, type = 'sine') => {
+    const o = audio.createOscillator(), g = audio.createGain(), w = audio.currentTime + at;
+    o.type = type;
+    o.frequency.setValueAtTime(f, w);
+    o.frequency.exponentialRampToValueAtTime(to, w + len);
+    g.gain.setValueAtTime(vol, w);
+    g.gain.exponentialRampToValueAtTime(0.0001, w + len);
+    o.connect(g).connect(audio.destination);
+    o.start(w);
+    o.stop(w + len);
+  };
+  for (let i = 0; i < 7; i++) { const f = 180 + Math.random() * 260; note(f, f * 2, i * 0.06 + Math.random() * 0.03, 0.09, 0.09); }
+  if (good) [587, 740, 880, 1175].forEach((f, i) => note(f, f, 0.42 + i * 0.09, 0.4, 0.06, 'triangle'));
+  else note(200, 90, 0.42, 0.45, 0.1, 'triangle');
+}
 // Browsers only allow sound after a click, a tap or a key.
 let music;
 function wakeSound() {
@@ -167,6 +186,7 @@ function makeThumbs() {
     g.add(o);
     shot(id, g, new THREE.Vector3(id === 'book' ? 1 : 0.25, 0.25, 1));
   }
+  for (const id of Object.keys(HERBS)) { const o = makeHerb(id); shot(id, o, new THREE.Vector3(0.25, 0.3, 1), 0.86); dispose(o); }
   for (const type of Object.keys(FURNITURE)) {
     const g = buildPiece(type);
     shot(type, g, new THREE.Vector3(0.6, FURNITURE[type].flat ? 1.6 : 0.55, 1));
@@ -317,7 +337,7 @@ function pick(rec) {
   showMark(rec, 0xffcf5a);
   actionBar(rec && 'pick', rec);
 }
-function changed() { save(); refresh(); }
+function changed() { shelveCellar(); save(); refresh(); }
 
 const ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
 function aim(e) { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); }
@@ -366,7 +386,7 @@ function paint(kind, set, key) {
 }
 
 const act = {
-  tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; render(); resize(); },
+  tab(a) { letGo(); pick(null); ui.tab = ui.tab === a ? null : a; ui.brewNote = null; render(); resize(); },
   close() { ui.tab = null; render(); resize(); },
   cat(a) { ui.buildCat = a; render(); },
   buy(id, n) { if (buyStock(id, +n)) { for (const [rec, g] of pieces) syncGoods(g, rec); save(); render(); } },
@@ -386,6 +406,26 @@ const act = {
     render();
   },
   place(type) { takeInHand(type); },
+  herb(id) {
+    ui.brewNote = ui.pot.length < 3 ? null : { text: 'The pot is full. Tap an herb in it to take it out.' };
+    if (ui.pot.length < 3) ui.pot.push(id);
+    render();
+  },
+  unherb(i) { ui.pot.splice(+i, 1); ui.brewNote = null; render(); },
+  recipe(id) { ui.pot = [...RECIPES[id].herbs]; act.brew(); $('panelBody').scrollTop = 0; },
+  brew() {
+    const r = brew(ui.pot);
+    if (!r) return;
+    const key = r.id && ITEMS[r.id].model.split(':')[1], name = r.id && ITEMS[r.id].name.toLowerCase();
+    const where = r.below ? ` ${r.below === 1 ? 'One waits' : `${r.below} wait`} in the cellar for shelf space.` : '';
+    ui.brewNote = r.id ? { id: r.id, cls: r.found ? 'found' : '', text: (r.found ? `You discovered a recipe: ${name}!` : `3 bottles of ${name}.`) + where }
+      : { cls: 'dud', text: `It fizzled. ${nearText(r.near)}` };
+    for (const g of pieces.values()) g.userData.splash?.(key);
+    brewSound(!!r.id);
+    for (const [rec, g] of pieces) syncGoods(g, rec);
+    save();
+    render();
+  },
   drop: putDown,
   turn,
   move() { const r = picked; takeInHand(r.type, r); },
@@ -414,6 +454,7 @@ const act = {
     hideReport();
     ui.phase = 'prep';
     shop.time = 0;
+    if (shelveCellar()) { for (const [rec, g] of pieces) syncGoods(g, rec); save(); }
     if (S.staff.stocker) { // the stocker has been busy overnight
       let n = 0, cost = 0;
       for (const f of displays()) { const r = refill(f, 99); n += r.count; cost += r.cost; }
@@ -445,6 +486,7 @@ const act = {
     if (ui.phase !== 'prep') return toast('Finish the day first.');
     if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'This erases your shop. Tap again to start over.'; return; }
     reset();
+    ui.pot = [];
     rebuildRoom();
     lookAtShop();
     ui.tab = 'stock';
@@ -517,7 +559,7 @@ lookAtShop();
 if (S.day === 1 && !S.stats.opened) ui.tab = 'stock';
 refresh();
 const clock = new THREE.Clock();
-window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, data: { STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
+window.__shop = { Band, TUNES, runItself, get music() { return music; }, get audio() { return audio; }, S, shop, ui, act, step, draw, camera, controls, pieces, whyNot, room, level, brewsLeft, data: { HERBS, RECIPES, STAFF, ITEMS, FURNITURE, ROOMS, TILL, SIGN, TITLES }, changed, snapLight: (k) => { shown = k; }, get hold() { return hold; }, paused: false };
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (window.__shop.paused) return;

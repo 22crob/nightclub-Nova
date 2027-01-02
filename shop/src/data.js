@@ -23,6 +23,48 @@ export const ITEMS = {
   hero: { name: "Hero's sword", model: 'sword_2handed_color', cat: 'weapon', level: 6, cost: 180, base: 300, fans: 'KR' },
   siege: { name: 'Heavy crossbow', model: 'crossbow_2handed', cat: 'long', level: 7, cost: 210, base: 350, fans: 'HB' },
 };
+// Potions nobody sells: you have to work out the recipe and brew them.
+for (const [id, name, color, base, fans] of [
+  ['love', 'Love potion', 'pink', 32, 'KMR'],
+  ['might', "Giant's tonic", 'bronze', 62, 'KB'],
+  ['feather', 'Featherfall potion', 'sky', 55, 'RMH'],
+  ['ghost', 'Ghost-sight potion', 'white', 90, 'MH'],
+  ['luck', 'Lucky draught', 'gold', 95, 'KBMRH'],
+  ['fire', "Dragon's breath", 'orange', 200, 'KB'],
+  ['life', 'Elixir of life', 'teal', 260, 'KBMRH'],
+]) ITEMS[id] = { name, model: `potion:${color}`, cat: 'potion', secret: id, base, fans };
+
+// Brewing. Three herbs go in, BATCH bottles come out. Each cauldron brews BREWS batches a day.
+export const HERBS = {
+  berry: { name: 'Redberries', level: 1, cost: 3 },
+  moss: { name: 'Swamp moss', level: 1, cost: 3 },
+  mint: { name: 'Frost mint', level: 1, cost: 4 },
+  sun: { name: 'Sunpetal', level: 1, cost: 5 },
+  mush: { name: 'Moonshroom', level: 3, cost: 8 },
+  root: { name: 'Mandrake root', level: 3, cost: 10 },
+  dust: { name: 'Stardust', level: 4, cost: 40 },
+  scale: { name: 'Dragon scale', level: 6, cost: 150 },
+};
+export const BATCH = 3, BREWS = 2;
+// Recipes start as a clue in the recipe book, except the first.
+export const RECIPES = {
+  heal: { herbs: ['berry', 'berry', 'mint'] },
+  mana: { herbs: ['mint', 'mint', 'sun'], clue: 'Mint, and mint again, and something that opens at dawn.' },
+  love: { herbs: ['berry', 'sun', 'sun'], clue: 'Something red for the lips, two blooms for the heart.' },
+  cure: { herbs: ['moss', 'moss', 'root'], clue: 'The swamp cures the swamp. Twice. Then dig.' },
+  might: { herbs: ['root', 'root', 'berry'], clue: 'Two that scream when pulled, and one red drop of courage.' },
+  feather: { herbs: ['mush', 'mint', 'sun'], clue: 'A cap that glows, a leaf that chills, a flower that looks up.' },
+  vanish: { herbs: ['mush', 'mush', 'dust'], clue: 'Two caps by moonlight, and a pinch of the night sky.' },
+  ghost: { herbs: ['dust', 'mush', 'moss'], clue: 'A star, a glowing cap, and whatever covers old graves.' },
+  luck: { herbs: ['sun', 'dust', 'berry'], clue: 'Sunlight, starlight, and something sweet.' },
+  fire: { herbs: ['scale', 'root', 'root'], clue: 'Take what a dragon shed. Wake it with two screaming roots.' },
+  life: { herbs: ['scale', 'dust', 'sun'], clue: 'Dragon, star and sun. One of each.' },
+};
+for (const [id, r] of Object.entries(RECIPES)) {
+  r.level = Math.max(...r.herbs.map((h) => HERBS[h].level));
+  r.cost = r.herbs.reduce((n, h) => n + HERBS[h].cost, 0);
+  ITEMS[id].cost ??= Math.round(r.cost / BATCH);
+}
 export const CATS = { potion: 'Potions', weapon: 'Weapons', shield: 'Shields', magic: 'Magic', long: 'Bows and staffs' };
 
 // w x d: floor size in tiles. Displays have a cat; decorations have charm.
@@ -43,7 +85,7 @@ export const FURNITURE = {
   banner: { name: 'Banner', w: 1, d: 1, charm: 5, level: 2, cost: 45 },
   bigrug: { name: 'Purple rug', w: 3, d: 3, charm: 9, level: 3, cost: 110, flat: true },
   orb: { name: 'Crystal ball', w: 1, d: 1, charm: 11, level: 3, cost: 140 },
-  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 4, cost: 220 },
+  cauldron: { name: 'Bubbling cauldron', w: 2, d: 2, charm: 15, level: 2, cost: 150, brews: true },
   hearth: { name: 'Fireplace', w: 3, d: 1, charm: 22, level: 4, cost: 380 },
   statue: { name: 'Knight statue', w: 1, d: 1, charm: 26, level: 6, cost: 600 },
 };
@@ -103,5 +145,8 @@ export const NEWS = [
   { text: "The thieves' guild is recruiting", items: ['dagger', 'vanish', 'xbow'] },
   { text: 'A dragon was seen over the hills', items: ['dragon', 'hero', 'siege', 'heal', 'greataxe'] },
   { text: 'Deer season has opened', items: ['bow', 'xbow'] },
+  { text: 'The midsummer dance is tonight', items: ['love', 'luck', 'ale'] },
+  { text: 'The old crypt stands open', items: ['ghost', 'heal', 'round'] },
+  { text: 'Giants are throwing rocks again', items: ['might', 'feather', 'heal', 'greataxe'] },
 ];
 export const NEWS_PAY = 1.3;

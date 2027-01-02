@@ -49,11 +49,12 @@ export class Bucket {
   }
 }
 
-export const POTIONS = { red: 0xe8344a, blue: 0x3a8bff, green: 0x4fdc5a, purple: 0xa94bff, amber: 0xffa62e };
+export const POTIONS = { red: 0xe8344a, blue: 0x3a8bff, green: 0x4fdc5a, purple: 0xa94bff, amber: 0xffa62e,
+  pink: 0xff6fae, bronze: 0xb5622a, sky: 0x7fd0f5, white: 0xcdd6ee, gold: 0xffd93b, orange: 0xff4f14, teal: 0x22d8bd };
 const potionMats = {};
 export function potionMat(key) {
   return (potionMats[key] ??= new THREE.MeshStandardMaterial({
-    color: POTIONS[key], emissive: POTIONS[key], emissiveIntensity: 0.55, roughness: 0.15, flatShading: true,
+    color: POTIONS[key], emissive: POTIONS[key], emissiveIntensity: { white: 0.12, sky: 0.15, gold: 0.25, teal: 0.3, pink: 0.35 }[key] ?? 0.55, roughness: 0.15, flatShading: true,
   }));
 }
 
